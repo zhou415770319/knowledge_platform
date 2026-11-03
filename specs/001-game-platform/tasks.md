@@ -90,13 +90,13 @@ migrations/        # D1 迁移 SQL
 **Story 目标**: 题目 CRUD、AI 出题沉淀、查重、低置信抽检、3 次淘汰 + 50 题上限补题策略可用。
 **独立测试**: 题库弹窗可增删改筛排；AI 出题合格入库、重复被拒；低置信题默认不参与抽题；用满 3 次触发补题且补后 ≤50。
 
-- [ ] T038 [US3] 实现题目接口 `worker/src/routes/questions.ts`（GET /api/questions?kpId= 分页筛选排序、POST/PUT/DELETE、批量删除）
-- [ ] T039 [US3] 实现题库弹窗 `web/src/components/QuestionBankDialog.vue`（表格 + 增删改表单：题干/类型/选项/答案/解析/难度；来源与使用次数展示；按难度/来源筛选、按使用次数排序）
+- [x] T038 [US3] 实现题目接口 `worker/src/routes/questions.ts`（GET /api/questions?kpId= 分页筛选排序、POST/PUT/DELETE、批量删除）
+- [x] T039 [US3] 实现题库弹窗 `web/src/components/QuestionBankDialog.vue`（表格 + 增删改表单：题干/类型/选项/答案/解析/难度；来源与使用次数展示；按难度/来源筛选、按使用次数排序）
 - [ ] T040 [P] [US3] 实现题目校验与查重库 `worker/src/lib/question-validate.ts`（结构校验：题干非空、选项数、答案在选项内、解析非空；题干归一化 hash 查重函数）
-- [ ] T041 [US3] 实现 AI 出题服务 `worker/src/services/ai-question.ts`（学科专用提示词、要求输出 confidence；调用 ai.ts；逐条校验+查重；通过入库 source=ai，confidence<0.7 打 quality_flag=review；失败逐条原因返回）
-- [ ] T042 [US3] 实现 AI 出题接口与 UI（POST /api/questions/ai-generate；题库弹窗内"AI 出题"按钮、数量/难度选择、结果逐条展示与重试）
-- [ ] T043 [US3] 实现抽检操作（题库列表"待抽检"黄色标记；通过/驳回按钮；驳回即删除或标记不参与抽题）
-- [ ] T044 [US3] 实现补题服务 `worker/src/services/question-bank.ts`（ensureSupply：kp 题数 <50 时按需求调 ai-question 生成新题入库；≥50 跳过；返回实际可用量）
+- [x] T041 [US3] 实现 AI 出题服务 `worker/src/services/ai-question.ts`（学科专用提示词、要求输出 confidence；调用 ai.ts；逐条校验+查重；通过入库 source=ai，confidence<0.7 打 quality_flag=review；失败逐条原因返回）
+- [x] T042 [US3] 实现 AI 出题接口与 UI（POST /api/questions/ai-generate；题库弹窗内"AI 出题"按钮、数量/难度选择、结果逐条展示与重试）
+- [x] T043 [US3] 实现抽检操作（题库列表"待抽检"黄色标记；通过/驳回按钮；驳回即删除或标记不参与抽题）
+- [x] T044 [US3] 实现补题服务 `worker/src/services/question-bank.ts`（ensureSupply：kp 题数 <50 时按需求调 ai-question 生成新题入库；≥50 跳过；返回实际可用量）
 
 **Checkpoint**: US3 独立验收场景全过。
 

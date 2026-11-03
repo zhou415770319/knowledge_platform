@@ -5,7 +5,6 @@
  *     批量导入 / AI 提示词导入 / 投稿新知识点）
  */
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Upload, MagicStick, Delete, EditPen, Document } from '@element-plus/icons-vue'
 import { api } from '../lib/api'
@@ -16,6 +15,7 @@ import KnowledgeTree from '../components/KnowledgeTree.vue'
 import KpEditDrawer, { type KpEditPayload } from '../components/KpEditDrawer.vue'
 import KpImportDialog from '../components/KpImportDialog.vue'
 import KpAiImportDialog from '../components/KpAiImportDialog.vue'
+import QuestionBankDialog from '../components/QuestionBankDialog.vue'
 
 type KpListItem = {
   id: number
@@ -33,7 +33,6 @@ type KpListItem = {
   updatedAt: string
 }
 
-const router = useRouter()
 const auth = useAuthStore()
 const dict = useDictStore()
 const knowledge = useKnowledgeStore()
@@ -159,8 +158,12 @@ const aiImportVisible = ref(false)
 const treeRef = ref<InstanceType<typeof KnowledgeTree>>()
 
 /* ---------------- 题库入口 ---------------- */
+const bankKpId = ref<number | null>(null)
+const bankVisible = ref(false)
+
 function openQuestions(row: KpListItem) {
-  router.push({ path: '/questions', query: { kpId: String(row.id), kpName: row.name } })
+  bankKpId.value = row.id
+  bankVisible.value = true
 }
 
 onMounted(async () => {
@@ -271,6 +274,7 @@ onMounted(async () => {
     <KpEditDrawer v-model="drawerVisible" :target="editingTarget" :default-parent="selectedNode" @saved="afterWrite" />
     <KpImportDialog v-model="importVisible" @imported="() => afterWrite(['root'])" />
     <KpAiImportDialog v-model="aiImportVisible" @imported="() => afterWrite(['root'])" />
+    <QuestionBankDialog v-model="bankVisible" :kp-id="bankKpId" @changed="() => loadList()" />
   </div>
 </template>
 
