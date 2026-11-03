@@ -53,14 +53,14 @@ migrations/        # D1 迁移 SQL
 **Story 目标**: 管理员可配置 AI、管理字典、导入默认知识点，平台达到"可生产内容"状态。
 **独立测试**: 登录管理员 → 新增 AI 配置并测试连接（三态结果）→ 禁用一个字典项后创作者端不可见 → 执行数学知识点导入后树上可见且题目已入库。
 
-- [ ] T017 [US1] 实现 AI 供应商路由 `worker/src/routes/admin/ai.ts`（CRUD、设默认、按场景指定；密钥仅写，响应只回掩码 `sk-****后4位`）
-- [ ] T018 [US1] 实现连通性测试接口 `worker/src/routes/admin/ai.ts` 内 POST /test（发最小请求，10s 超时，返回连通/鉴权失败/网络不可达三态 + 耗时）
-- [ ] T019 [US1] 实现 AI 配置页 `web/src/views/admin/AiConfigView.vue`（预设供应商下拉联动 baseUrl/推荐模型、密钥掩码回显、测试连接、调用日志抽屉）
-- [ ] T020 [US1] 实现字典管理接口 `worker/src/routes/admin/dict.ts`（CRUD、排序、启停、学科-年级绑定；写操作递增 dict_version）
-- [ ] T021 [US1] 实现字典管理页 `web/src/views/admin/DictView.vue`（按类型分组表格、启停开关、学科年级绑定编辑器）
-- [ ] T022 [US1] 实现导入器数据端 `worker/src/services/import/congcong.ts`（解析 GitHub Release v1.8.3 包或本地上传包：outlines→知识点树（Book→学期册→Unit→KP，external_ref=Lesson.id）、quizzes→题目种子（题型映射 choice/true_false/fill/matching/word_order，难度 1-2→易 3→中 4-5→难，source=import，quality_flag=review）；预检报告（新增/更新/跳过）与幂等 upsert；每 200 条一个 D1 事务）
-- [ ] T023 [US1] 实现导入路由 `worker/src/routes/admin/import.ts`（POST /api/admin/import/preview、POST /api/admin/import/run；写 settings.dataset_version 与来源署名）
-- [ ] T024 [US1] 实现导入页 `web/src/views/admin/KnowledgeImportView.vue`（数据源版本展示、预检报告、进度、结果报告、许可署名区块）
+- [x] T017 [US1] 实现 AI 供应商路由 `worker/src/routes/admin/ai.ts`（CRUD、设默认、按场景指定；密钥仅写，响应只回掩码 `sk-****后4位`）
+- [x] T018 [US1] 实现连通性测试接口 `worker/src/routes/admin/ai.ts` 内 POST /test（发最小请求，10s 超时，返回连通/鉴权失败/网络不可达三态 + 耗时）
+- [x] T019 [US1] 实现 AI 配置页 `web/src/views/admin/AiConfigView.vue`（预设供应商下拉联动 baseUrl/推荐模型、密钥掩码回显、测试连接、调用日志抽屉）
+- [x] T020 [US1] 实现字典管理接口 `worker/src/routes/admin/dict.ts`（CRUD、排序、启停、学科-年级绑定；写操作递增 dict_version）
+- [x] T021 [US1] 实现字典管理页 `web/src/views/admin/DictView.vue`（按类型分组表格、启停开关、学科年级绑定编辑器）
+- [x] T022 [US1] 实现导入器数据端 `worker/src/services/import/congcong.ts`（解析 GitHub Release v1.8.3 包或本地上传包：outlines→知识点树（Book→学期册→Unit→KP，external_ref=Lesson.id）、quizzes→题目种子（题型映射 choice/true_false/fill/matching/word_order，难度 1-2→易 3→中 4-5→难，source=import，quality_flag=review）；预检报告（新增/更新/跳过）与幂等 upsert；每 200 条一个 D1 事务）
+- [x] T023 [US1] 实现导入路由 `worker/src/routes/admin/import.ts`（POST /api/admin/import/preview、POST /api/admin/import/run；写 settings.dataset_version 与来源署名）
+- [x] T024 [US1] 实现导入页 `web/src/views/admin/KnowledgeImportView.vue`（数据源版本展示、预检报告、进度、结果报告、许可署名区块）
 
 **Checkpoint**: US1 独立验收场景全过。
 

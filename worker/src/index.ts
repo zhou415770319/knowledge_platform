@@ -4,12 +4,18 @@ import { AppError, ErrorCode } from './lib/errors'
 import { healthRoute } from './routes/health'
 import { authRoute } from './routes/auth'
 import { dictRoute } from './routes/dict'
+import { adminAiRoute } from './routes/admin/ai'
+import { adminDictRoute } from './routes/admin/dict'
+import { adminImportRoute } from './routes/admin/import'
 
 const app = new Hono<AppEnv>()
 
 app.route('/api', healthRoute)
 app.route('/api/auth', authRoute)
 app.route('/api', dictRoute)
+app.route('/api/admin/ai', adminAiRoute)
+app.route('/api/admin/dict', adminDictRoute)
+app.route('/api/admin/import', adminImportRoute)
 
 app.notFound((c) => c.json({ code: 'NOT_FOUND', message: ErrorCode.NOT_FOUND.message, data: null }, 404))
 

@@ -1,0 +1,59 @@
+{
+  "book": {
+    "id": "g1up",
+    "subject": "math",
+    "grade": 1,
+    "semester": "up",
+    "title": "一年级上册"
+  },
+  "units": [
+    {
+      "unit_number": 1,
+      "title": "准备课",
+      "knowledge_points": [
+        {
+          "id": "g1up-u1-kp1",
+          "name": "数一数",
+          "description": "通过点数物体的个数，初步建立数感。",
+          "difficulty": 1
+        },
+        {
+          "id": "g1up-u1-kp2",
+          "name": "比多少",
+          "description": "用一一对应的方法比较两组物体的多少。",
+          "difficulty": 1
+        }
+      ]
+    },
+    {
+      "unit_number": 2,
+      "title": "位置",
+      "knowledge_points": [
+        {
+          "id": "g1up-u2-kp1",
+          "name": "上下前后",
+          "description": "能用自己的语言描述物体的上下、前后位置关系。",
+          "difficulty": 2
+        }
+      ]
+    },
+    {
+      "unit_number": 3,
+      "title": "1~5 的认识和加减法",
+      "knowledge_points": [
+        {
+          "id": "g1up-u3-kp1",
+          "name": "1~5 的认识",
+          "description": "认识 1~5 各数，会读写，理解数的顺序和大小。",
+          "difficulty": 2
+        },
+        {
+          "id": "g1up-u3-kp2",
+          "name": "5 以内的加法",
+          "description": "理解加法的含义，会计算 5 以内的加法。",
+          "difficulty": 2
+        }
+      ]
+    }
+  ]
+}

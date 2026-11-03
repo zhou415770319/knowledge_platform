@@ -8,6 +8,7 @@ export const ErrorCode = {
   QUOTA_EXCEEDED: { status: 200, message: '可玩次数已用完' },
   RATE_LIMITED: { status: 429, message: '操作过于频繁，请稍后再试' },
   AI_TIMEOUT: { status: 504, message: 'AI 服务响应超时' },
+  AI_NOT_CONFIGURED: { status: 503, message: '尚未配置可用的 AI 服务' },
   AI_AUTH_FAILED: { status: 502, message: 'AI 服务鉴权失败，请检查密钥配置' },
   AI_NETWORK_ERROR: { status: 502, message: 'AI 服务网络不可达' },
   TEMPLATE_LOAD_FAILED: { status: 502, message: '模板加载失败' },

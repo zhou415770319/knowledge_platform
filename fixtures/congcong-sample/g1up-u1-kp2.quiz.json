@@ -1,0 +1,42 @@
+{
+  "lesson_id": "g1up-u1-kp2",
+  "knowledge_summary": {
+    "point": "比多少",
+    "core_concept": "用一一对应的方法比较两组物体的数量。",
+    "common_mistakes": [{ "mistake": "只看排列长短就判断多少", "correction": "要一一对应地配对，配完有剩余的一组更多" }],
+    "tips": "先连线配对，再看哪一组有剩余。"
+  },
+  "questions": [
+    {
+      "id": "g1up-u1-kp2-q1",
+      "type": "choice",
+      "question": "3 只小猫和 5 条小鱼一一对应后，谁更多？",
+      "options": [
+        { "key": "A", "text": "小猫多" },
+        { "key": "B", "text": "小鱼多" },
+        { "key": "C", "text": "一样多" },
+        { "key": "D", "text": "无法比较" }
+      ],
+      "answer": "B",
+      "explanation": "小鱼有剩余，所以小鱼多。",
+      "difficulty": 1
+    },
+    {
+      "id": "g1up-u1-kp2-q2",
+      "type": "fill_blank",
+      "question": "4 个★和 4 个○一一对应，结果是（ ）多。",
+      "answer": "一样",
+      "explanation": "两组一一对应且都没有剩余，数量一样多。",
+      "difficulty": 2
+    },
+    {
+      "id": "g1up-u1-kp2-q3",
+      "type": "matching",
+      "question": "把数量与对应的数字配对",
+      "options": ["★★★", "★★★★★", "3", "5"],
+      "answer": "★★★-3,★★★★★-5",
+      "explanation": "3 个★配 3，5 个★配 5。",
+      "difficulty": 3
+    }
+  ]
+}

@@ -4,3 +4,7 @@ dist/
 .dev.vars
 *.local
 .DS_Store
+
+# 数据集缓存（下载/解包产物，不入库）
+.cache/
+data/
