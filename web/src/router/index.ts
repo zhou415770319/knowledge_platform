@@ -11,7 +11,7 @@ export const router = createRouter({
       component: () => import('../layouts/MainLayout.vue'),
       children: [
         { path: '', redirect: '/dashboard' },
-        { path: 'dashboard', component: () => import('../views/PlaceholderView.vue'), meta: { title: '首页看板', icon: 'Odometer' } },
+        { path: 'dashboard', component: () => import('../views/DashboardView.vue'), meta: { title: '首页看板', icon: 'Odometer' } },
         { path: 'knowledge', component: () => import('../views/KnowledgeView.vue'), meta: { title: '知识点管理', icon: 'Collection' } },
         { path: 'questions', component: () => import('../views/PlaceholderView.vue'), meta: { title: '题库', icon: 'EditPen', hidden: true } },
         { path: 'games', component: () => import('../views/GameListView.vue'), meta: { title: '我的游戏', icon: 'Files' } },

@@ -285,7 +285,7 @@ export async function applyBook(env: Env, book: NBook): Promise<ImportStats> {
         env.DB.prepare(
           `INSERT INTO questions
              (kp_id, type, stem, stem_hash, options_json, answer, analysis, difficulty, source, use_count, quality_flag, confidence, created_by, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'import', 0, 'review', NULL, NULL, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'import', 0, NULL, NULL, NULL, ?)`,
         ).bind(
           kpId,
           q.type,

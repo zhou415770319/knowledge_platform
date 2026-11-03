@@ -13,6 +13,7 @@ import { questionsRoute } from './routes/questions'
 import { templatesRoute } from './routes/templates'
 import { gamesRoute } from './routes/games'
 import { playRoute } from './routes/play'
+import { dashboardRoute } from './routes/dashboard'
 
 const app = new Hono<AppEnv>()
 
@@ -28,6 +29,7 @@ app.route('/api/questions', questionsRoute)
 app.route('/api/templates', templatesRoute)
 app.route('/api/games', gamesRoute)
 app.route('/api/play', playRoute)
+app.route('/api/dashboard', dashboardRoute)
 
 app.notFound((c) => c.json({ code: 'NOT_FOUND', message: ErrorCode.NOT_FOUND.message, data: null }, 404))
 
