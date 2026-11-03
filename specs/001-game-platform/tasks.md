@@ -185,11 +185,11 @@ migrations/        # D1 迁移 SQL
 
 ## Phase 12 · Polish 与横切关注点
 
-- [ ] T080 全局 404/错误页与统一 loading（`web/src/views/NotFoundView.vue`、错误边界组件）
-- [ ] T081 备份脚本 `scripts/backup.sh`（`wrangler d1 export` 输出到 R2，README 说明 Time Travel 30 天兜底）
-- [ ] T082 部署文档 `README.md`（wrangler 配置、Secret 设置 APP_SECRET、D1 迁移、首次初始化步骤[建管理员→配 AI→导知识点]、公网域名与二维码说明）
-- [ ] T083 成功指标自检：对照 spec.md §6 七条逐项验证并记录结果（生成耗时、缓存命中、幂等、模板零数据可玩、看板隔离）
-- [ ] T084 宪法合规自检：对照 `.specify/memory/constitution.md` P1–P8 逐条检查（模板零数据可玩、协议来源校验、密钥掩码、AI 超时降级、去重幂等、字典驱动、缓存版本），不合规项修复后关闭
+- [x] T080 全局 404/错误页与统一 loading（`web/src/views/NotFoundView.vue`、错误边界组件）
+- [x] T081 备份脚本 `scripts/backup.sh`（`wrangler d1 export` 输出到 R2，README 说明 Time Travel 30 天兜底）
+- [x] T082 部署文档 `README.md`（wrangler 配置、Secret 设置 APP_SECRET、D1 迁移、首次初始化步骤[建管理员→配 AI→导知识点]、公网域名与二维码说明）
+- [x] T083 成功指标自检：对照 spec.md §6 七条逐项验证并记录结果（生成耗时、缓存命中、幂等、模板零数据可玩、看板隔离）
+- [x] T084 宪法合规自检：对照 `.specify/memory/constitution.md` P1–P8 逐条检查（模板零数据可玩、协议来源校验、密钥掩码、AI 超时降级、去重幂等、字典驱动、缓存版本），不合规项修复后关闭
 
 ## 依赖关系
 
