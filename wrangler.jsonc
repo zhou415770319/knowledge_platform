@@ -1,6 +1,10 @@
 {
   // Cloudflare Worker 配置
   // 首次部署前需在 dashboard 创建 D1/R2/KV 并替换下方 placeholder id（见 README）
+  //
+  // 防刷第一道（T067）：上线后在 Cloudflare 控制台 → 安全性 → WAF → 速率限制规则，添加：
+  //   匹配 http.request.uri.path contains "/api/play/" → 同一 IP 每分钟 60 次请求 → 阻止
+  // Worker 内 ipRateLimit() 中间件为应用层兜底（KV 计数），两层配合使用。
   "name": "knowledge-platform",
   "main": "worker/src/index.ts",
   "compatibility_date": "2026-10-01",

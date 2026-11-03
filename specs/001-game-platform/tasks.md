@@ -141,8 +141,8 @@ migrations/        # D1 迁移 SQL
 **Story 目标**: 模块化看板，四区独立加载互不阻塞。
 **独立测试**: 框架先出；单模块接口挂掉仅该卡片显示重试；创作者看本人数据、管理员看全平台。
 
-- [ ] T065 [US8] 实现看板接口 `worker/src/routes/dashboard.ts`（GET /api/dashboard/stats、/recent-games、/todos；scope 按 role 过滤）
-- [ ] T066 [US8] 实现看板页 `web/src/views/DashboardView.vue`（统计卡片含学科分布小图、最近游戏 8 条含复制链接、快捷操作按权限显隐、待办告警；每模块独立请求 + 骨架屏 + 卡片内错误重试）
+- [x] T065 [US8] 实现看板接口 `worker/src/routes/dashboard.ts`（GET /api/dashboard/stats、/recent-games、/todos；scope 按 role 过滤）
+- [x] T066 [US8] 实现看板页 `web/src/views/DashboardView.vue`（统计卡片含学科分布小图、最近游戏 8 条含复制链接、快捷操作按权限显隐、待办告警；每模块独立请求 + 骨架屏 + 卡片内错误重试）
 
 **Checkpoint**: US8 独立验收场景全过。
 
@@ -151,9 +151,9 @@ migrations/        # D1 迁移 SQL
 **Story 目标**: IP 限流与排行榜就位（幂等去重已在 T060 完成，此处补齐周边）。
 **独立测试**: 超频请求返回 429 友好提示；异常时长成绩不在榜；榜单数据正确排序。
 
-- [ ] T067 [US9] 实现 IP 限流中间件 `worker/src/middleware/rate-limit.ts`（KV 计数，/api/play/* 默认 60 次/分钟/IP，超限 429 RATE_LIMITED；wrangler.jsonc 配置说明 Cloudflare WAF 限流规则作为第一道）
-- [ ] T068 [US9] 实现排行榜接口 `worker/src/routes/leaderboard.ts`（GET /api/leaderboard/:gameId：最好成绩、正确率、用时、昵称/设备短码；排除时长异常记录）
-- [ ] T069 [US9] 实现排行榜页 `web/src/views/LeaderboardView.vue`（游戏内排行列表、名次高亮、我的名次定位）
+- [x] T067 [US9] 实现 IP 限流中间件 `worker/src/middleware/rate-limit.ts`（KV 计数，/api/play/* 默认 60 次/分钟/IP，超限 429 RATE_LIMITED；wrangler.jsonc 配置说明 Cloudflare WAF 限流规则作为第一道）
+- [x] T068 [US9] 实现排行榜接口 `worker/src/routes/leaderboard.ts`（GET /api/leaderboard/:gameId：最好成绩、正确率、用时、昵称/设备短码；排除时长异常记录）
+- [x] T069 [US9] 实现排行榜页 `web/src/views/LeaderboardView.vue`（游戏内排行列表、名次高亮、我的名次定位）
 
 **Checkpoint**: US9 独立验收场景全过。
 

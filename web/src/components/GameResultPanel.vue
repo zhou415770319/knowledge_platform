@@ -35,6 +35,7 @@
 
       <div class="btn-row">
         <el-button v-if="canReplay" type="primary" @click="emit('replay')">再玩一次</el-button>
+        <el-button v-if="result.gameId" @click="goLeaderboard">查看排行榜</el-button>
         <el-button @click="emit('back')">返回</el-button>
       </div>
     </el-card>
@@ -43,6 +44,9 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+
+const router = useRouter()
 
 /**
  * 结算面板（T064）：得分 / 正确率 / 用时 / 逐题错题回顾（服务端判分后返回的答案与解析）
@@ -58,6 +62,7 @@ export type ReviewItem = {
 
 const props = defineProps<{
   result: {
+    gameId?: number
     score: number
     total: number
     durationMs: number
@@ -74,6 +79,10 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ (e: 'replay'): void; (e: 'back'): void }>()
+
+function goLeaderboard() {
+  if (props.result.gameId) router.push(`/leaderboard?gameId=${props.result.gameId}`)
+}
 
 const displayScore = computed(() => (props.result.total > 0 && props.result.score <= props.result.total ? props.result.score : props.result.score))
 const accuracy = computed(() => (props.result.total ? Math.round((props.result.score / props.result.total) * 100) + '%' : '-'))

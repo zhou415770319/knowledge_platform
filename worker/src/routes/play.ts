@@ -13,8 +13,12 @@ import { Hono } from 'hono'
 import type { AppEnv } from '../types'
 import { ok } from '../lib/response'
 import { AppError } from '../lib/errors'
+import { ipRateLimit } from '../middleware/rate-limit'
 
 export const playRoute = new Hono<AppEnv>()
+
+/** IP 限流兜底（T067）：/api/play/* 默认 60 次/分钟/IP；第一道限流在 Cloudflare WAF */
+playRoute.use('*', ipRateLimit())
 
 type Snapshot = {
   seq: number

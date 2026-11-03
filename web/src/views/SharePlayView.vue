@@ -114,6 +114,7 @@ type SubmitResult = {
   alreadyPlayed?: boolean
 }
 type PanelResult = {
+  gameId?: number
   score: number
   total: number
   durationMs: number
@@ -135,8 +136,10 @@ const stateBlocked = computed(() => {
 const chainText = computed(() => (play.value.kp?.chain ?? []).join(' · '))
 const canReplayNow = computed(() => preview.value || !!play.value.game?.allowReplay)
 const resultPanel = computed<PanelResult>(() => {
-  if (submitResult.value) return submitResult.value
+  const gameId = play.value.game?.id
+  if (submitResult.value) return { ...submitResult.value, gameId }
   return {
+    gameId,
     score: localResult.value?.score ?? 0,
     total: localResult.value?.total ?? 0,
     durationMs: localResult.value?.durationMs ?? 0,
