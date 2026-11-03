@@ -1,0 +1,30 @@
+{
+  // Cloudflare Worker 配置
+  // 首次部署前需在 dashboard 创建 D1/R2/KV 并替换下方 placeholder id（见 README）
+  "name": "knowledge-platform",
+  "main": "worker/src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/t/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "knowledge-platform",
+      "database_id": "local-dev-placeholder"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "BUCKET", "bucket_name": "kp-templates" }
+  ],
+  "kv_namespaces": [
+    { "binding": "CACHE", "id": "local-dev-placeholder" }
+  ],
+  "vars": {
+    "PUBLIC_BASE_URL": "http://localhost:8787"
+  }
+}

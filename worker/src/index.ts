@@ -1,0 +1,27 @@
+import { Hono } from 'hono'
+import type { AppEnv } from './types'
+import { AppError, ErrorCode } from './lib/errors'
+import { healthRoute } from './routes/health'
+import { authRoute } from './routes/auth'
+import { dictRoute } from './routes/dict'
+
+const app = new Hono<AppEnv>()
+
+app.route('/api', healthRoute)
+app.route('/api/auth', authRoute)
+app.route('/api', dictRoute)
+
+app.notFound((c) => c.json({ code: 'NOT_FOUND', message: ErrorCode.NOT_FOUND.message, data: null }, 404))
+
+app.onError((err, c) => {
+  if (err instanceof AppError) {
+    return c.json(
+      { code: err.code, message: err.message, data: null, detail: err.detail ?? null },
+      err.status as 200,
+    )
+  }
+  console.error('unhandled error:', err)
+  return c.json({ code: 'INTERNAL', message: ErrorCode.INTERNAL.message, data: null }, 500)
+})
+
+export default app

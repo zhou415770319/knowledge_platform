@@ -24,27 +24,27 @@ migrations/        # D1 迁移 SQL
 
 ## Phase 1 · Setup（项目初始化）
 
-- [ ] T001 初始化 Worker 工程：创建 `wrangler.jsonc`（D1/R2/KV 绑定、`nodejs_compat`、`main` 指向 `worker/src/index.ts`、Static Assets 指向 `web/dist`）、`worker/package.json`、`worker/tsconfig.json`（strict）
-- [ ] T002 [P] 初始化 Vue3 SPA：创建 `web/`（Vite + Vue3 + TS + Element Plus + Pinia + Vue Router），配置 `vite.config.ts` 的 `base` 与代理（dev 时代理到 wrangler 端口）
-- [ ] T003 [P] 编写全量 Drizzle schema `worker/db/schema.ts`（users、ai_providers、ai_call_logs、dict_items、settings、knowledge_points、kp_submissions、questions、question_usages、templates、games、game_questions、game_attempts、game_quota、wrong_book），约束含 `unique(game_id, device_id)`、`unique(share_code)`、`unique(kp_id, normalize(stem) hash)` 相关唯一索引；生成 `migrations/0001_init.sql` 并通过 `wrangler d1 migrations apply` 在本地库验证
-- [ ] T004 [P] 实现统一响应与错误码 `worker/src/lib/response.ts`、`worker/src/lib/errors.ts`（错误码枚举含 ALREADY_PLAYED、QUOTA_EXCEEDED、AI_TIMEOUT、TEMPLATE_LOAD_FAILED、RATE_LIMITED）
-- [ ] T005 实现健康检查路由 `worker/src/routes/health.ts`（GET /api/health，返回 D1/R2/KV 可用性）
+- [x] T001 初始化 Worker 工程：创建 `wrangler.jsonc`（D1/R2/KV 绑定、`nodejs_compat`、`main` 指向 `worker/src/index.ts`、Static Assets 指向 `web/dist`）、`worker/package.json`、`worker/tsconfig.json`（strict）
+- [x] T002 [P] 初始化 Vue3 SPA：创建 `web/`（Vite + Vue3 + TS + Element Plus + Pinia + Vue Router），配置 `vite.config.ts` 的 `base` 与代理（dev 时代理到 wrangler 端口）
+- [x] T003 [P] 编写全量 Drizzle schema `worker/db/schema.ts`（users、ai_providers、ai_call_logs、dict_items、settings、knowledge_points、kp_submissions、questions、question_usages、templates、games、game_questions、game_attempts、game_quota、wrong_book），约束含 `unique(game_id, device_id)`、`unique(share_code)`、`unique(kp_id, normalize(stem) hash)` 相关唯一索引；生成 `migrations/0001_init.sql` 并通过 `wrangler d1 migrations apply` 在本地库验证
+- [x] T004 [P] 实现统一响应与错误码 `worker/src/lib/response.ts`、`worker/src/lib/errors.ts`（错误码枚举含 ALREADY_PLAYED、QUOTA_EXCEEDED、AI_TIMEOUT、TEMPLATE_LOAD_FAILED、RATE_LIMITED）
+- [x] T005 实现健康检查路由 `worker/src/routes/health.ts`（GET /api/health，返回 D1/R2/KV 可用性）
 
 **Checkpoint**: `wrangler dev` 启动后 `/api/health` 200，前端空壳可访问。
 
 ## Phase 2 · Foundational（所有故事的阻塞前置）
 
-- [ ] T006 [P] 实现 PBKDF2 密码哈希 `worker/src/lib/password.ts`（WebCrypto，迭代 ≥10 万，含盐校验函数）
-- [ ] T007 [P] 实现 JWT 签发与校验 `worker/src/lib/jwt.ts`（jose，httpOnly cookie，7 天有效期）
-- [ ] T008 实现 auth 中间件与角色守卫 `worker/src/middleware/auth.ts`（requireRole('admin'|'creator'|'admin|creator')，匿名通道白名单）
-- [ ] T009 实现认证路由 `worker/src/routes/auth.ts`（POST /api/auth/login、POST /api/auth/register[待启用]、GET /api/auth/me、POST /api/auth/logout）
-- [ ] T010 [P] 实现登录页 `web/src/views/LoginView.vue` 与前端 API 客户端 `web/src/lib/api.ts`（fetch 封装、错误码→提示文案、401 跳登录）
-- [ ] T011 实现主布局与路由骨架 `web/src/layouts/MainLayout.vue`、`web/src/router/index.ts`（侧边栏按角色显隐、路由守卫、§6 页面清单全部占位路由）
-- [ ] T012 [P] 实现字典接口 `worker/src/routes/dict.ts`（GET /api/dict 全量带 version；版本来自 settings 表 dict_version）
-- [ ] T013 实现字典 store 与本地缓存 `web/src/stores/dict.ts`（localStorage 按 dictVersion 缓存，变更才重拉）
-- [ ] T014 [P] 实现 AI 适配层 `worker/src/lib/ai.ts`（OpenAI 兼容 chat 调用：baseUrl/model/解密后的 key/温度/超时 30s；写 ai_call_logs：scene、耗时、token、ok、error）
-- [ ] T015 [P] 实现密钥加密库 `worker/src/lib/crypto.ts`（AES-256-GCM，密钥取 Worker Secret `APP_SECRET`，encrypt/decrypt 供 ai_providers 使用）
-- [ ] T016 [P] 实现设备标识模块 `web/src/lib/device.ts`（localStorage UUID + canvas/webgl/UA 指纹 hash，双因子）
+- [x] T006 [P] 实现 PBKDF2 密码哈希 `worker/src/lib/password.ts`（WebCrypto，迭代 ≥10 万，含盐校验函数）
+- [x] T007 [P] 实现 JWT 签发与校验 `worker/src/lib/jwt.ts`（jose，httpOnly cookie，7 天有效期）
+- [x] T008 实现 auth 中间件与角色守卫 `worker/src/middleware/auth.ts`（requireRole('admin'|'creator'|'admin|creator')，匿名通道白名单）
+- [x] T009 实现认证路由 `worker/src/routes/auth.ts`（POST /api/auth/login、POST /api/auth/register[待启用]、GET /api/auth/me、POST /api/auth/logout）
+- [x] T010 [P] 实现登录页 `web/src/views/LoginView.vue` 与前端 API 客户端 `web/src/lib/api.ts`（fetch 封装、错误码→提示文案、401 跳登录）
+- [x] T011 实现主布局与路由骨架 `web/src/layouts/MainLayout.vue`、`web/src/router/index.ts`（侧边栏按角色显隐、路由守卫、§6 页面清单全部占位路由）
+- [x] T012 [P] 实现字典接口 `worker/src/routes/dict.ts`（GET /api/dict 全量带 version；版本来自 settings 表 dict_version）
+- [x] T013 实现字典 store 与本地缓存 `web/src/stores/dict.ts`（localStorage 按 dictVersion 缓存，变更才重拉）
+- [x] T014 [P] 实现 AI 适配层 `worker/src/lib/ai.ts`（OpenAI 兼容 chat 调用：baseUrl/model/解密后的 key/温度/超时 30s；写 ai_call_logs：scene、耗时、token、ok、error）
+- [x] T015 [P] 实现密钥加密库 `worker/src/lib/crypto.ts`（AES-256-GCM，密钥取 Worker Secret `APP_SECRET`，encrypt/decrypt 供 ai_providers 使用）
+- [x] T016 [P] 实现设备标识模块 `web/src/lib/device.ts`（localStorage UUID + canvas/webgl/UA 指纹 hash，双因子）
 
 **Checkpoint**: 能登录、路由守卫生效、字典可拉取且缓存、AI 适配层可单测。
 

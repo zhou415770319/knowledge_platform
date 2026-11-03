@@ -1,0 +1,23 @@
+{
+  "name": "knowledge-platform",
+  "private": true,
+  "workspaces": [
+    "worker",
+    "web"
+  ],
+  "scripts": {
+    "dev:worker": "wrangler dev",
+    "dev:web": "pnpm --filter web dev",
+    "build:web": "pnpm --filter web build",
+    "db:migrate": "wrangler d1 migrations apply knowledge-platform --local",
+    "db:migrate:remote": "wrangler d1 migrations apply knowledge-platform --remote",
+    "deploy": "pnpm build:web && wrangler deploy",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild", "workerd", "vue-demi", "@cloudflare/workerd-*"]
+  }
+}

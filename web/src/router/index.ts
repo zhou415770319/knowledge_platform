@@ -1,0 +1,47 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
+
+/** 路由表：与 specs/001-game-platform §6 页面清单一致，未实现页面暂用占位组件 */
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/login', component: () => import('../views/LoginView.vue'), meta: { public: true, title: '登录' } },
+    {
+      path: '/',
+      component: () => import('../layouts/MainLayout.vue'),
+      children: [
+        { path: '', redirect: '/dashboard' },
+        { path: 'dashboard', component: () => import('../views/PlaceholderView.vue'), meta: { title: '首页看板', icon: 'Odometer' } },
+        { path: 'knowledge', component: () => import('../views/PlaceholderView.vue'), meta: { title: '知识点管理', icon: 'Collection' } },
+        { path: 'questions', component: () => import('../views/PlaceholderView.vue'), meta: { title: '题库', icon: 'EditPen', hidden: true } },
+        { path: 'games', component: () => import('../views/PlaceholderView.vue'), meta: { title: '我的游戏', icon: 'Files' } },
+        { path: 'games/create', component: () => import('../views/PlaceholderView.vue'), meta: { title: '生成游戏', icon: 'MagicStick', hidden: true } },
+        { path: 'templates/market', component: () => import('../views/PlaceholderView.vue'), meta: { title: '模板市场', icon: 'Shop' } },
+        { path: 'history', component: () => import('../views/PlaceholderView.vue'), meta: { title: '历史记录', icon: 'Clock' } },
+        { path: 'wrongbook', component: () => import('../views/PlaceholderView.vue'), meta: { title: '错题集', icon: 'Notebook' } },
+        { path: 'leaderboard', component: () => import('../views/PlaceholderView.vue'), meta: { title: '排行榜', icon: 'Trophy' } },
+        { path: 'admin/ai', component: () => import('../views/PlaceholderView.vue'), meta: { title: 'AI 服务配置', icon: 'Cpu', roles: ['admin'] } },
+        { path: 'admin/config', component: () => import('../views/PlaceholderView.vue'), meta: { title: '全局配置', icon: 'Setting', roles: ['admin'] } },
+        { path: 'admin/knowledge', component: () => import('../views/PlaceholderView.vue'), meta: { title: '默认知识点', icon: 'Download', roles: ['admin'] } },
+        { path: 'admin/kp-review', component: () => import('../views/PlaceholderView.vue'), meta: { title: '投稿审核', icon: 'Checked', roles: ['admin'] } },
+        { path: 'admin/templates', component: () => import('../views/PlaceholderView.vue'), meta: { title: '模板审核', icon: 'Stamp', roles: ['admin'] } },
+      ],
+    },
+    { path: '/s/:code', component: () => import('../views/PlaceholderView.vue'), meta: { public: true, title: '游戏' } },
+    { path: '/games/:id/play', component: () => import('../views/PlaceholderView.vue'), meta: { title: '游戏' } },
+    { path: '/:pathMatch(.*)*', component: () => import('../views/NotFoundView.vue'), meta: { public: true, title: '页面不存在' } },
+  ],
+})
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore()
+  if (!to.meta.public) {
+    const user = await auth.fetchMe()
+    if (!user) return { path: '/login', query: { redirect: to.fullPath } }
+    if (to.meta.roles && !(to.meta.roles as string[]).includes(user.role)) {
+      return { path: '/dashboard' }
+    }
+  }
+  document.title = to.meta.title ? `${to.meta.title} · 在线测试游戏生成平台` : '在线测试游戏生成平台'
+  return true
+})
