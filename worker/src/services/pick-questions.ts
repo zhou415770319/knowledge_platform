@@ -54,17 +54,18 @@ function toPicked(r: QRow): PickedQuestion {
   }
 }
 
-async function queryFresh(env: Env, kpId: number, difficulty: number, limit: number): Promise<QRow[]> {
+async function queryFresh(env: Env, kpId: number, difficulty: number, limit: number, excludeIds: number[] = []): Promise<QRow[]> {
   if (limit <= 0) return []
+  const excludeSql = excludeIds.length ? `AND id NOT IN (${excludeIds.map(() => '?').join(',')})` : ''
   const { results } = await env.DB.prepare(
     `SELECT id, type, stem, options_json, answer, analysis, difficulty, use_count
        FROM questions
       WHERE kp_id = ? AND use_count < ? AND (quality_flag IS NULL OR quality_flag = '')
-        AND difficulty BETWEEN ? AND ?
+        AND difficulty BETWEEN ? AND ? ${excludeSql}
       ORDER BY use_count ASC, COALESCE(last_used_at, '') ASC, RANDOM()
       LIMIT ?`,
   )
-    .bind(kpId, FRESH_USE_LIMIT, Math.max(1, difficulty - 1), Math.min(3, difficulty + 1), limit)
+    .bind(kpId, FRESH_USE_LIMIT, Math.max(1, difficulty - 1), Math.min(3, difficulty + 1), ...excludeIds, limit)
     .all<QRow>()
   return results ?? []
 }
@@ -104,7 +105,9 @@ export async function pickQuestions(
   need: number,
   difficulty: number,
   kpInfo: { subject: string; grade: string; name: string; summary?: string },
+  opts: { excludeIds?: number[] } = {},
 ): Promise<PickResult> {
+  const excludeIds = opts.excludeIds ?? []
   const bankBefore = (
     await env.DB.prepare(`SELECT COUNT(*) AS n FROM questions WHERE kp_id = ?`).bind(kpId).first<{ n: number }>()
   )?.n ?? 0
@@ -114,8 +117,8 @@ export async function pickQuestions(
   let aiGenerated = 0
   let supplyCapped = false
 
-  // 1. 先抽 fresh 池
-  const fresh = await queryFresh(env, kpId, difficulty, need)
+  // 1. 先抽 fresh 池（排除指定题目，如复习局的原始错题）
+  const fresh = await queryFresh(env, kpId, difficulty, need, excludeIds)
   rows.push(...fresh)
 
   // 2. 不够 → AI 补题（ensureSupply 内部处理 50 上限与 AI 失败），再重查
@@ -129,14 +132,14 @@ export async function pickQuestions(
     }
     if (rows.length < need) {
       const avoid = rows.map((r) => r.id)
-      const more = (await queryFresh(env, kpId, difficulty, need - rows.length)).filter((r) => !avoid.includes(r.id))
+      const more = (await queryFresh(env, kpId, difficulty, need - rows.length, [...avoid, ...excludeIds]))
       rows.push(...more)
     }
   }
 
   // 3. 仍不足 → 旧题兜底（任何难度，含已用满的）
   if (rows.length < need) {
-    const avoid = rows.map((r) => r.id)
+    const avoid = [...rows.map((r) => r.id), ...excludeIds]
     rows.push(...(await queryFallback(env, kpId, avoid, need - rows.length)))
   }
 

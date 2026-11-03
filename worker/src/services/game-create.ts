@@ -26,6 +26,8 @@ export type CreateGameInput = {
   playLimit: number // 1–20
   allowReplay?: boolean
   title?: string
+  /** 复习局：排除的原错题 question_id（不含原错题原题干） */
+  excludeIds?: number[]
 }
 
 type KpRow = { id: number; name: string; subject: string; grade: string; summary: string; parent_id: number | null; path: string; level: number }
@@ -111,13 +113,14 @@ export async function createGame(env: Env, userId: number, input: CreateGameInpu
     grade: kp.grade,
     name: kp.name,
     summary: kp.summary,
-  })
+  }, { excludeIds: input.excludeIds ?? [] })
   if (!pick.picked.length) throw new AppError('VALIDATION_ERROR', '该知识点题库为空且 AI 补题失败，无法生成游戏')
 
   // ---- 落库 ----
   const snap = await kpSnapshot(env, kp)
   const shareCode = genShareCode()
-  const title = (input.title || '').trim() || `${kp.name}·${tpl.name}`
+  const isReview = !!input.excludeIds?.length
+  const title = (input.title || '').trim() || `${isReview ? '复习·' : ''}${kp.name}·${tpl.name}`
   const now = new Date().toISOString()
 
   const res = await env.DB.prepare(
@@ -135,7 +138,12 @@ export async function createGame(env: Env, userId: number, input: CreateGameInpu
       playLimit,
       input.allowReplay ? 1 : 0,
       pick.genMode,
-      JSON.stringify({ requestedCount: questionCount, shortfall: pick.shortfall, supplyCapped: pick.supplyCapped }),
+      JSON.stringify({
+        requestedCount: questionCount,
+        shortfall: pick.shortfall,
+        supplyCapped: pick.supplyCapped,
+        ...(input.excludeIds?.length ? { review: true, excludedWrongIds: input.excludeIds } : {}),
+      }),
       shareCode,
       userId,
       now,

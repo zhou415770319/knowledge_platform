@@ -162,10 +162,10 @@ migrations/        # D1 迁移 SQL
 **Story 目标**: 历史、错题集、按知识点重新生成复习局。
 **独立测试**: 错题按知识点聚合且可标记已掌握；复习生成的游戏不含原错题原题干；成绩照常落库。
 
-- [ ] T070 [US6] 实现历史与错题接口 `worker/src/routes/history.ts`（GET /api/history 本设备最近游玩；GET /api/wrongbook 按 kp 聚合[原题、我的答案、正确答案、解析、错误次数、来源游戏]；POST /api/wrongbook/:id/mastered）
-- [ ] T071 [US6] 实现历史页 `web/src/views/HistoryView.vue`（游玩记录、成绩、用时、错题数）
-- [ ] T072 [US6] 实现错题集页 `web/src/views/WrongBookView.vue`（按知识点分组、原题回顾、已掌握标记、"复习这些知识点"多选入口）
-- [ ] T073 [US6] 实现复习生成链路（POST /api/history/review：选定 kp 列表 → 走 pick-questions 并排除原错题 question_id → 复用 game-create 生成新游戏 → 返回分享码直接进入游玩；标记 game.config.review=true）
+- [x] T070 [US6] 实现历史与错题接口 `worker/src/routes/history.ts`（GET /api/history 本设备最近游玩；GET /api/wrongbook 按 kp 聚合[原题、我的答案、正确答案、解析、错误次数、来源游戏]；POST /api/wrongbook/:id/mastered）
+- [x] T071 [US6] 实现历史页 `web/src/views/HistoryView.vue`（游玩记录、成绩、用时、错题数）
+- [x] T072 [US6] 实现错题集页 `web/src/views/WrongBookView.vue`（按知识点分组、原题回顾、已掌握标记、"复习这些知识点"多选入口）
+- [x] T073 [US6] 实现复习生成链路（POST /api/history/review：选定 kp 列表 → 走 pick-questions 并排除原错题 question_id → 复用 game-create 生成新游戏 → 返回分享码直接进入游玩；标记 game.config.review=true）
 
 **Checkpoint**: US6 独立验收场景全过。
 
