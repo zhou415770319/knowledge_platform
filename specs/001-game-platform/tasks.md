@@ -105,13 +105,13 @@ migrations/        # D1 迁移 SQL
 **Story 目标**: 三步向导生成游戏，产出分享码/链接/二维码；快照与降级齐备。
 **独立测试**: 题库充足时生成 ≤2s 且无 AI 调用；不足时补题后生成；AI 挂掉时仍能按现有题量生成；成功页链接可打开（进入 US5 页面）。
 
-- [ ] T045 [US4] 实现抽题服务 `worker/src/services/pick-questions.ts`（pick(kpId, need, difficulty)：fresh=use_count<3 且 quality_flag≠review 且难度 ±1 → 按 use_count asc/last_used_at asc/random 取 → 不足走 ensureSupply → 仍不足用旧题兜底 → 写 question_usages、use_count+=1、last_used_at；返回不足量提示）
-- [ ] T046 [US4] 实现游戏创建服务 `worker/src/services/game-create.ts`（kp 快照 + 题目快照落 games/game_questions；生成 8 位分享码 nanoid 去 0O1Il；默认标题「知识点·模板名」；allow_replay 默认 0）
-- [ ] T047 [US4] 实现游戏路由 `worker/src/routes/games.ts`（POST /api/games/create、GET /api/games 我的列表、GET /api/games/:id 详情含链接/二维码数据、DELETE）
-- [ ] T048 [US4] 实现模板清单接口 `worker/src/routes/templates.ts` 内 GET /api/templates?subject=&grade=（published 且适用范围匹配）
-- [ ] T049 [US4] 实现三步向导页 `web/src/views/GameCreateView.vue`（Step1 复用 KnowledgeTree 单选并显示题量与难度覆盖；Step2 模板卡片列表含模式徽标与适用范围过滤；Step3 配置表单：难度/题量 5–30/可玩次数 1–20/允许重玩/标题；生成进度条含阶段提示）
-- [ ] T050 [US4] 实现成功页 `web/src/views/GameSuccessView.vue`（分享链接复制、二维码生成与 PNG 下载[前端 qrcode 库]、立即试玩、重新生成）
-- [ ] T051 [US4] 实现"我的游戏"列表页 `web/src/views/GameListView.vue`（状态、游玩/可玩计数、复制链接、删除、查看结果）
+- [x] T045 [US4] 实现抽题服务 `worker/src/services/pick-questions.ts`（pick(kpId, need, difficulty)：fresh=use_count<3 且 quality_flag≠review 且难度 ±1 → 按 use_count asc/last_used_at asc/random 取 → 不足走 ensureSupply → 仍不足用旧题兜底 → 写 question_usages、use_count+=1、last_used_at；返回不足量提示）
+- [x] T046 [US4] 实现游戏创建服务 `worker/src/services/game-create.ts`（kp 快照 + 题目快照落 games/game_questions；生成 8 位分享码 nanoid 去 0O1Il；默认标题「知识点·模板名」；allow_replay 默认 0）
+- [x] T047 [US4] 实现游戏路由 `worker/src/routes/games.ts`（POST /api/games/create、GET /api/games 我的列表、GET /api/games/:id 详情含链接/二维码数据、DELETE）
+- [x] T048 [US4] 实现模板清单接口 `worker/src/routes/templates.ts` 内 GET /api/templates?subject=&grade=（published 且适用范围匹配）
+- [x] T049 [US4] 实现三步向导页 `web/src/views/GameCreateView.vue`（Step1 复用 KnowledgeTree 单选并显示题量与难度覆盖；Step2 模板卡片列表含模式徽标与适用范围过滤；Step3 配置表单：难度/题量 5–30/可玩次数 1–20/允许重玩/标题；生成进度条含阶段提示）
+- [x] T050 [US4] 实现成功页 `web/src/views/GameSuccessView.vue`（分享链接复制、二维码生成与 PNG 下载[前端 qrcode 库]、立即试玩、重新生成）
+- [x] T051 [US4] 实现"我的游戏"列表页 `web/src/views/GameListView.vue`（状态、游玩/可玩计数、复制链接、删除、查看结果）
 
 **Checkpoint**: US4 独立验收场景全过（可与 US5 的播放页联调）。
 

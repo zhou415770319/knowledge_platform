@@ -10,6 +10,8 @@ import { adminImportRoute } from './routes/admin/import'
 import { knowledgeRoute } from './routes/knowledge'
 import { kpSubmissionsRoute } from './routes/kp-submissions'
 import { questionsRoute } from './routes/questions'
+import { templatesRoute } from './routes/templates'
+import { gamesRoute } from './routes/games'
 
 const app = new Hono<AppEnv>()
 
@@ -22,6 +24,8 @@ app.route('/api/admin/import', adminImportRoute)
 app.route('/api/knowledge', knowledgeRoute)
 app.route('/api/kp-submissions', kpSubmissionsRoute)
 app.route('/api/questions', questionsRoute)
+app.route('/api/templates', templatesRoute)
+app.route('/api/games', gamesRoute)
 
 app.notFound((c) => c.json({ code: 'NOT_FOUND', message: ErrorCode.NOT_FOUND.message, data: null }, 404))
 

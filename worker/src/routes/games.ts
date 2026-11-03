@@ -1,0 +1,109 @@
+/**
+ * 游戏路由（T047）
+ * POST /api/games/create、GET /api/games 我的列表、GET /api/games/:id 详情（含分享链接）、DELETE /api/games/:id
+ */
+import { Hono } from 'hono'
+import type { AppEnv } from '../types'
+import { requireAuth } from '../middleware/auth'
+import { ok } from '../lib/response'
+import { AppError } from '../lib/errors'
+import { createGame } from '../services/game-create'
+
+export const gamesRoute = new Hono<AppEnv>()
+
+gamesRoute.use('*', requireAuth)
+
+function originOf(c: { req: { url: string } }): string {
+  try {
+    return new URL(c.req.url).origin
+  } catch {
+    return ''
+  }
+}
+
+gamesRoute.post('/create', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as null | {
+    kpId?: number
+    templateId?: number
+    difficulty?: number
+    questionCount?: number
+    playLimit?: number
+    allowReplay?: boolean
+    title?: string
+  }
+  if (!body || !Number.isFinite(Number(body.kpId)) || !Number.isFinite(Number(body.templateId))) {
+    throw new AppError('VALIDATION_ERROR', '缺少知识点或模板')
+  }
+  const user = c.get('user') as { id: number }
+  const result = await createGame(c.env, user.id, {
+    kpId: Number(body.kpId),
+    templateId: Number(body.templateId),
+    difficulty: Number(body.difficulty ?? 2),
+    questionCount: Number(body.questionCount ?? 10),
+    playLimit: Number(body.playLimit ?? 1),
+    allowReplay: Boolean(body.allowReplay),
+    title: body.title,
+  })
+  return ok(c, { ...result, shareUrl: `${originOf(c)}/s/${result.shareCode}` })
+})
+
+gamesRoute.get('/', async (c) => {
+  const user = c.get('user') as { id: number }
+  const page = Math.max(1, Number(c.req.query('page') ?? 1))
+  const size = Math.min(50, Math.max(1, Number(c.req.query('size') ?? 20)))
+  const offset = (page - 1) * size
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT g.id, g.title, g.share_code, g.difficulty, g.question_count, g.play_limit, g.allow_replay,
+            g.gen_mode, g.status, g.created_at,
+            t.name AS template_name, t.code AS template_code, t.mode AS template_mode,
+            k.name AS kp_name,
+            (SELECT COUNT(*) FROM game_attempts a WHERE a.game_id = g.id AND a.duplicate = 0) AS played_total,
+            (SELECT COUNT(DISTINCT a.device_id) FROM game_attempts a WHERE a.game_id = g.id AND a.duplicate = 0) AS players
+       FROM games g
+       JOIN templates t ON t.id = g.template_id
+       JOIN knowledge_points k ON k.id = g.kp_id
+      WHERE g.created_by = ? AND g.status != 'deleted'
+      ORDER BY g.id DESC LIMIT ? OFFSET ?`,
+  )
+    .bind(user.id, size, offset)
+    .all()
+
+  const total = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM games WHERE created_by = ? AND status != 'deleted'`).bind(user.id).first<{ n: number }>())?.n ?? 0
+  const origin = originOf(c)
+  const items = (results ?? []).map((r: Record<string, unknown>) => ({ ...r, share_url: `${origin}/s/${r.share_code}` }))
+  return ok(c, { items, total, page, size })
+})
+
+gamesRoute.get('/:id', async (c) => {
+  const user = c.get('user') as { id: number }
+  const id = Number(c.req.param('id'))
+  const g = await c.env.DB.prepare(
+    `SELECT g.*, t.name AS template_name, t.code AS template_code, t.mode AS template_mode, t.entry_path,
+            k.name AS kp_name
+       FROM games g
+       JOIN templates t ON t.id = g.template_id
+       JOIN knowledge_points k ON k.id = g.kp_id
+      WHERE g.id = ? AND g.created_by = ? AND g.status != 'deleted'`,
+  )
+    .bind(id, user.id)
+    .first<Record<string, unknown>>()
+  if (!g) throw new AppError('NOT_FOUND', '游戏不存在')
+
+  const playedTotal = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM game_attempts WHERE game_id = ? AND duplicate = 0`).bind(id).first<{ n: number }>())?.n ?? 0
+  const origin = originOf(c)
+  return ok(c, {
+    ...g,
+    kp_snapshot: JSON.parse((g.kp_snapshot_json as string) || '{}'),
+    played_total: playedTotal,
+    share_url: `${origin}/s/${g.share_code}`,
+  })
+})
+
+gamesRoute.delete('/:id', async (c) => {
+  const user = c.get('user') as { id: number }
+  const id = Number(c.req.param('id'))
+  const res = await c.env.DB.prepare(`UPDATE games SET status = 'deleted' WHERE id = ? AND created_by = ?`).bind(id, user.id).run()
+  if (!res.meta.changes) throw new AppError('NOT_FOUND', '游戏不存在')
+  return ok(c, { deleted: true })
+})
