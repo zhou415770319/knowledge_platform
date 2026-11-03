@@ -174,12 +174,12 @@ migrations/        # D1 迁移 SQL
 **Story 目标**: 规则页、模板市场、外部模板上传上架审核闭环；R2 模板路由。
 **独立测试**: 每个内置模板规则页四节齐全；上传不合规 zip 被明确拒绝；上架通过后出现在生成向导。
 
-- [ ] T074 [US7] 实现 R2 模板路由 `worker/src/routes/templates.ts`（POST /api/templates/submit：zip 解压校验[manifest 必填含 allowed_subjects/allowed_grades、入口存在、无服务端脚本、体积上限 20MB] → 存 R2 → status=pending；GET /t/:code/* 流式返回 R2 模板文件供 iframe 同源加载）
-- [ ] T075 [US7] 实现模板市场页 `web/src/views/TemplateMarketView.vue`（卡片列表、模式/学科筛选、搜索、加载态、适用范围徽标、规则页入口）
-- [ ] T076 [US7] 实现模板规则页 `web/src/views/TemplateRulesView.vue`（渲染 rules_md：怎么玩/需要哪些数据/数据生成规则/接入方式四节；内置 6 模板补齐 rules_md 内容）
-- [ ] T077 [US7] 实现上架审核页 `web/src/views/admin/TemplateReviewView.vue`（待审列表、结构校验详情、通过[status=published]/驳回[带理由]）
-- [ ] T078 [US7] 生成向导集成已上架模板（T049 的 Step2 数据源合并 R2 模板；manifest 校验规则说明链接到规则页）
-- [ ] T079 [US7] 实现创作者模板上传入口 `web/src/views/TemplateSubmitView.vue`（zip 上传、校验结果、我的提交状态跟踪）
+- [x] T074 [US7] 实现 R2 模板路由 `worker/src/routes/templates.ts`（POST /api/templates/submit：zip 解压校验[manifest 必填含 allowed_subjects/allowed_grades、入口存在、无服务端脚本、体积上限 20MB] → 存 R2 → status=pending；GET /t/:code/* 流式返回 R2 模板文件供 iframe 同源加载）
+- [x] T075 [US7] 实现模板市场页 `web/src/views/TemplateMarketView.vue`（卡片列表、模式/学科筛选、搜索、加载态、适用范围徽标、规则页入口）
+- [x] T076 [US7] 实现模板规则页 `web/src/views/TemplateRulesView.vue`（渲染 rules_md：怎么玩/需要哪些数据/数据生成规则/接入方式四节；内置 6 模板补齐 rules_md 内容）
+- [x] T077 [US7] 实现上架审核页 `web/src/views/admin/TemplateReviewView.vue`（待审列表、结构校验详情、通过[status=published]/驳回[带理由]）
+- [x] T078 [US7] 生成向导集成已上架模板（T049 的 Step2 数据源合并 R2 模板；manifest 校验规则说明链接到规则页）
+- [x] T079 [US7] 实现创作者模板上传入口 `web/src/views/TemplateSubmitView.vue`（zip 上传、校验结果、我的提交状态跟踪）
 
 **Checkpoint**: US7 独立验收场景全过。
 

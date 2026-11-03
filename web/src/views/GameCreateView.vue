@@ -51,6 +51,7 @@
           <div class="tpl-scope">
             <el-tag v-for="s in t.allowedSubjects" :key="s" size="small" type="info" class="mr">{{ subjectLabel(s) }}</el-tag>
             <el-tag v-if="t.isOfficial" size="small" type="success">官方</el-tag>
+            <el-link type="primary" class="rules-link" @click.stop="router.push(`/templates/market/${t.id}/rules`)">规则</el-link>
           </div>
         </div>
       </div>
@@ -256,7 +257,8 @@ async function generate() {
 .tpl-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .tpl-name { font-weight: 600; }
 .tpl-desc { color: var(--el-text-color-secondary); font-size: 13px; min-height: 36px; }
-.tpl-scope { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+.tpl-scope { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.rules-link { font-size: 12px; margin-left: auto; }
 .mr { margin-right: 4px; }
 .gen-progress { max-width: 560px; margin: 8px 0; }
 .stage-text { color: var(--el-text-color-secondary); font-size: 13px; margin-top: 8px; }

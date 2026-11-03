@@ -113,7 +113,7 @@ async function main() {
     `)
     console.log('[login api]', String(loginRes).slice(0, 120))
 
-    const pages = ['/dashboard', '/leaderboard', '/history', '/wrongbook', '/admin/ai', '/admin/config', '/admin/knowledge', '/knowledge', '/admin/kp-review', '/games', '/games/create']
+    const pages = ['/dashboard', '/leaderboard', '/history', '/wrongbook', '/templates/market', '/templates/submit', '/admin/templates', '/templates/market', '/templates/submit', '/admin/templates', '/admin/ai', '/admin/config', '/admin/knowledge', '/knowledge', '/admin/kp-review', '/games', '/games/create']
     for (const p of pages) {
       cdp.errors.length = 0
       await goto(BASE + p)
