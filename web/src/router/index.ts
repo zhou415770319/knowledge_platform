@@ -12,7 +12,7 @@ export const router = createRouter({
       children: [
         { path: '', redirect: '/dashboard' },
         { path: 'dashboard', component: () => import('../views/PlaceholderView.vue'), meta: { title: '首页看板', icon: 'Odometer' } },
-        { path: 'knowledge', component: () => import('../views/PlaceholderView.vue'), meta: { title: '知识点管理', icon: 'Collection' } },
+        { path: 'knowledge', component: () => import('../views/KnowledgeView.vue'), meta: { title: '知识点管理', icon: 'Collection' } },
         { path: 'questions', component: () => import('../views/PlaceholderView.vue'), meta: { title: '题库', icon: 'EditPen', hidden: true } },
         { path: 'games', component: () => import('../views/PlaceholderView.vue'), meta: { title: '我的游戏', icon: 'Files' } },
         { path: 'games/create', component: () => import('../views/PlaceholderView.vue'), meta: { title: '生成游戏', icon: 'MagicStick', hidden: true } },
@@ -23,7 +23,7 @@ export const router = createRouter({
         { path: 'admin/ai', component: () => import('../views/admin/AiConfigView.vue'), meta: { title: 'AI 服务配置', icon: 'Cpu', roles: ['admin'] } },
         { path: 'admin/config', component: () => import('../views/admin/DictView.vue'), meta: { title: '全局配置', icon: 'Setting', roles: ['admin'] } },
         { path: 'admin/knowledge', component: () => import('../views/admin/KnowledgeImportView.vue'), meta: { title: '默认知识点', icon: 'Download', roles: ['admin'] } },
-        { path: 'admin/kp-review', component: () => import('../views/PlaceholderView.vue'), meta: { title: '投稿审核', icon: 'Checked', roles: ['admin'] } },
+        { path: 'admin/kp-review', component: () => import('../views/admin/KpReviewView.vue'), meta: { title: '投稿审核', icon: 'Checked', roles: ['admin'] } },
         { path: 'admin/templates', component: () => import('../views/PlaceholderView.vue'), meta: { title: '模板审核', icon: 'Stamp', roles: ['admin'] } },
       ],
     },

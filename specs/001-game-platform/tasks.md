@@ -69,19 +69,19 @@ migrations/        # D1 迁移 SQL
 **Story 目标**: 知识点树懒加载、CRUD、批量操作、AI 提示词导入、本地缓存、投稿审核全部可用。
 **独立测试**: 选学科后逐层展开 ≤1s；二次访问命中缓存不拉全量；批量删除有级联提示；JSON 导入有预检与失败报告；提示词随学科年级联动；投稿→审核→入树闭环。
 
-- [ ] T025 [US2] 实现知识点版本接口 `worker/src/routes/knowledge.ts` 内 GET /api/knowledge/version（version = max(updated_at)+count，写入 settings.kp_version）
-- [ ] T026 [US2] 实现知识点树接口 `worker/src/routes/knowledge.ts`（GET /api/knowledge/children?parentId= 懒加载；GET /api/knowledge/search 自动展开路径；节点含子节点数与题量角标）
-- [ ] T027 [US2] 实现知识点列表接口（GET /api/knowledge/list 分页 + 学科/年级/关键字筛选，含总结摘要、示例条数、题量）
-- [ ] T028 [US2] 实现知识点写接口（POST/PUT/DELETE /api/knowledge；父级变更做树校验：不得挂到自身或子孙下；删除时返回级联统计）
-- [ ] T029 [US2] 实现知识点树组件 `web/src/components/KnowledgeTree.vue`（懒加载、搜索定位展开、题量角标）与缓存 store `web/src/stores/knowledge.ts`（localStorage 按 kp_version 缓存已展开节点）
-- [ ] T030 [US2] 实现知识点主页面 `web/src/views/KnowledgeView.vue`（左树右表布局、骨架屏）
-- [ ] T031 [US2] 实现编辑抽屉 `web/src/components/KpEditDrawer.vue`（名称/编码/学科/年级/上级/总结/练习示例多条/标签）
-- [ ] T032 [US2] 实现批量删除（勾选 → 级联影响确认弹窗 → 执行）与批量导入接口 `worker/src/routes/knowledge.ts`（POST /api/knowledge/import：JSON/CSV 解析 → 预检 → 确认 → 结果报告，失败行可下载）
-- [ ] T033 [US2] 实现批量导入 UI `web/src/components/KpImportDialog.vue`（模板下载、上传、预检表格、冲突策略、结果）
-- [ ] T034 [US2] 实现提示词库 `web/src/lib/prompt-templates.ts`（数学/语文/通用三套提炼提示词，学科/年级/教材版本占位符联动替换，输出固定 JSON schema 声明）
-- [ ] T035 [US2] 实现 AI 提示词导入对话框 `web/src/components/KpAiImportDialog.vue`（复制提示词、粘贴 JSON → schema 校验 → 预览表格 → 冲突策略 → 导入；附 ChinaTextbook 教材下载外链）
-- [ ] T036 [US2] 实现投稿接口 `worker/src/routes/kp-submissions.ts`（POST 提交、GET 我的投稿、管理员 GET 待审列表、POST 审核[通过并入树记录 merged_kp_id / 驳回带理由]，支持批量审核）
-- [ ] T037 [US2] 实现投稿入口（知识点页"投稿新知识点"按钮 + 表单）与管理员审核页 `web/src/views/admin/KpReviewView.vue`（待审/已过/已驳 tab、批量通过、驳回理由输入）
+- [x] T025 [US2] 实现知识点版本接口 `worker/src/routes/knowledge.ts` 内 GET /api/knowledge/version（version = max(updated_at)+count，写入 settings.kp_version）
+- [x] T026 [US2] 实现知识点树接口 `worker/src/routes/knowledge.ts`（GET /api/knowledge/children?parentId= 懒加载；GET /api/knowledge/search 自动展开路径；节点含子节点数与题量角标）
+- [x] T027 [US2] 实现知识点列表接口（GET /api/knowledge/list 分页 + 学科/年级/关键字筛选，含总结摘要、示例条数、题量）
+- [x] T028 [US2] 实现知识点写接口（POST/PUT/DELETE /api/knowledge；父级变更做树校验：不得挂到自身或子孙下；删除时返回级联统计）
+- [x] T029 [US2] 实现知识点树组件 `web/src/components/KnowledgeTree.vue`（懒加载、搜索定位展开、题量角标）与缓存 store `web/src/stores/knowledge.ts`（localStorage 按 kp_version 缓存已展开节点）
+- [x] T030 [US2] 实现知识点主页面 `web/src/views/KnowledgeView.vue`（左树右表布局、骨架屏）
+- [x] T031 [US2] 实现编辑抽屉 `web/src/components/KpEditDrawer.vue`（名称/编码/学科/年级/上级/总结/练习示例多条/标签）
+- [x] T032 [US2] 实现批量删除（勾选 → 级联影响确认弹窗 → 执行）与批量导入接口 `worker/src/routes/knowledge.ts`（POST /api/knowledge/import：JSON/CSV 解析 → 预检 → 确认 → 结果报告，失败行可下载）
+- [x] T033 [US2] 实现批量导入 UI `web/src/components/KpImportDialog.vue`（模板下载、上传、预检表格、冲突策略、结果）
+- [x] T034 [US2] 实现提示词库 `web/src/lib/prompt-templates.ts`（数学/语文/通用三套提炼提示词，学科/年级/教材版本占位符联动替换，输出固定 JSON schema 声明）
+- [x] T035 [US2] 实现 AI 提示词导入对话框 `web/src/components/KpAiImportDialog.vue`（复制提示词、粘贴 JSON → schema 校验 → 预览表格 → 冲突策略 → 导入；附 ChinaTextbook 教材下载外链）
+- [x] T036 [US2] 实现投稿接口 `worker/src/routes/kp-submissions.ts`（POST 提交、GET 我的投稿、管理员 GET 待审列表、POST 审核[通过并入树记录 merged_kp_id / 驳回带理由]，支持批量审核）
+- [x] T037 [US2] 实现投稿入口（知识点页"投稿新知识点"按钮 + 表单）与管理员审核页 `web/src/views/admin/KpReviewView.vue`（待审/已过/已驳 tab、批量通过、驳回理由输入）
 
 **Checkpoint**: US2 独立验收场景全过。
 
