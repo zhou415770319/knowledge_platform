@@ -28,8 +28,8 @@ export const router = createRouter({
         { path: 'admin/templates', component: () => import('../views/PlaceholderView.vue'), meta: { title: '模板审核', icon: 'Stamp', roles: ['admin'] } },
       ],
     },
-    { path: '/s/:code', component: () => import('../views/PlaceholderView.vue'), meta: { public: true, title: '游戏' } },
-    { path: '/games/:id/play', component: () => import('../views/PlaceholderView.vue'), meta: { title: '游戏' } },
+    { path: '/s/:code', component: () => import('../views/SharePlayView.vue'), meta: { public: true, title: '游戏' } },
+    { path: '/games/:id/play', component: () => import('../views/SharePlayView.vue'), meta: { title: '游戏预览' } },
     { path: '/:pathMatch(.*)*', component: () => import('../views/NotFoundView.vue'), meta: { public: true, title: '页面不存在' } },
   ],
 })

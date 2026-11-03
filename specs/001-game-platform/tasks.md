@@ -127,12 +127,12 @@ migrations/        # D1 迁移 SQL
 - [ ] T056 [P] [US5] 实现内置模板·同义词消消乐 `templates/synonym-crush/`（仅语文；配对消除、连锁计分）
 - [ ] T057 [P] [US5] 实现内置模板·历史大富翁 `templates/monopoly/`（mode=hybrid；掷骰前进、落格答题、答对得地得分）
 - [ ] T058 [P] [US5] 实现内置模板·连连看 `templates/link-game/`（术语↔释义两两连线、路径判定、限时）
-- [ ] T059 [US5] 模板静态资产接入：内置 6 模板构建产物挂 Static Assets 路径 `/templates-static/{code}/`；在 `worker/src/routes/templates.ts` 注册清单
-- [ ] T060 [US5] 实现免登录游玩数据接口 `worker/src/routes/play.ts`（GET /api/play/:code：校验分享码与配额，返回游戏数据与题目（**剔除 answer/analysis**）与模板入口；POST /api/play/:code/submit：服务端按快照判分 → 事务写 game_attempts + upsert game_quota[unique(game_id,device_id)] → 已有记录时返回 ALREADY_PLAYED 不重复扣减；allow_replay=1 时累加至 play_limit、成绩取最好；答题时长合理性校验，异常打标不上榜）
-- [ ] T061 [US5] 实现分享落地页 `web/src/views/SharePlayView.vue`（/s/:code：标题/知识点/题量/剩余次数/开始按钮；QUOTA_EXCEEDED 与 ALREADY_PLAYED 提示态）
-- [ ] T062 [US5] 实现播放器宿主组件 `web/src/components/GamePlayer.vue`（iframe 挂载、HOST_INIT/HOST_START 握手、15s 未 GAME_READY 显示"重试/简版模式"、GAME_RESULT 接收、16:9 scale 自适应、Fullscreen API 全屏、预览模式不扣次不落成绩）
-- [ ] T063 [US5] 实现简版降级外壳 `templates/fallback/`（最简 quiz 外壳，任何题目数据可玩可结算）
-- [ ] T064 [US5] 实现结算页 `web/src/components/GameResultPanel.vue`（得分、正确率、用时、逐题错题回顾[判分后返回的答案与解析]、再玩一次/返回）
+- [x] T059 [US5] 模板静态资产接入：内置 6 模板构建产物挂 Static Assets 路径 `/templates-static/{code}/`；在 `worker/src/routes/templates.ts` 注册清单
+- [x] T060 [US5] 实现免登录游玩数据接口 `worker/src/routes/play.ts`（GET /api/play/:code：校验分享码与配额，返回游戏数据与题目（**剔除 answer/analysis**）与模板入口；POST /api/play/:code/submit：服务端按快照判分 → 事务写 game_attempts + upsert game_quota[unique(game_id,device_id)] → 已有记录时返回 ALREADY_PLAYED 不重复扣减；allow_replay=1 时累加至 play_limit、成绩取最好；答题时长合理性校验，异常打标不上榜）
+- [x] T061 [US5] 实现分享落地页 `web/src/views/SharePlayView.vue`（/s/:code：标题/知识点/题量/剩余次数/开始按钮；QUOTA_EXCEEDED 与 ALREADY_PLAYED 提示态）
+- [x] T062 [US5] 实现播放器宿主组件 `web/src/components/GamePlayer.vue`（iframe 挂载、HOST_INIT/HOST_START 握手、15s 未 GAME_READY 显示"重试/简版模式"、GAME_RESULT 接收、16:9 scale 自适应、Fullscreen API 全屏、预览模式不扣次不落成绩）
+- [x] T063 [US5] 实现简版降级外壳 `templates/fallback/`（最简 quiz 外壳，任何题目数据可玩可结算）
+- [x] T064 [US5] 实现结算页 `web/src/components/GameResultPanel.vue`（得分、正确率、用时、逐题错题回顾[判分后返回的答案与解析]、再玩一次/返回）
 
 **Checkpoint**: US5 独立验收场景全过；US4+US5 闭环"生成→扫码→游玩→落库"。
 

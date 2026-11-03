@@ -100,6 +100,35 @@ gamesRoute.get('/:id', async (c) => {
   })
 })
 
+/** 创作者预览：完整题目（含答案与解析），仅创建者本人可用；不写配额与成绩 */
+gamesRoute.get('/:id/play-data', async (c) => {
+  const user = c.get('user') as { id: number }
+  const id = Number(c.req.param('id'))
+  const g = await c.env.DB.prepare(
+    `SELECT g.*, t.code AS template_code, t.mode AS template_mode, t.entry_path, t.name AS template_name
+       FROM games g JOIN templates t ON t.id = g.template_id
+      WHERE g.id = ? AND g.created_by = ? AND g.status != 'deleted'`,
+  ).bind(id, user.id).first<Record<string, unknown>>()
+  if (!g) throw new AppError('NOT_FOUND', '游戏不存在')
+
+  const gq = await c.env.DB.prepare(
+    `SELECT question_snapshot_json FROM game_questions WHERE game_id = ? ORDER BY seq ASC`,
+  ).bind(id).all<{ question_snapshot_json: string }>()
+  const questions = (gq.results ?? [])
+    .map((r) => {
+      try { return JSON.parse(r.question_snapshot_json) } catch { return null }
+    })
+    .filter(Boolean)
+  const kpSnap = (() => { try { return JSON.parse((g.kp_snapshot_json as string) || '{}') } catch { return {} } })()
+
+  return ok(c, {
+    game: { id, title: g.title, difficulty: g.difficulty, questionCount: g.question_count },
+    kp: { name: kpSnap.name, chain: kpSnap.chain ?? [] },
+    template: { code: g.template_code, name: g.template_name, mode: g.template_mode, entryPath: g.entry_path },
+    questions,
+  })
+})
+
 gamesRoute.delete('/:id', async (c) => {
   const user = c.get('user') as { id: number }
   const id = Number(c.req.param('id'))
