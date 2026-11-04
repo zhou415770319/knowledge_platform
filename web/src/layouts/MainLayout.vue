@@ -44,7 +44,9 @@ const menuItems = computed(() =>
       if (roles && auth.user && !roles.includes(auth.user.role)) return false
       return true
     })
-    .map((r) => ({ path: r.path, title: r.meta?.title as string })),
+    // 子路由 path 是相对路径（如 'games/create'），必须补前导 / 成为绝对路径；
+    // 否则 router.push 会按当前路径的目录解析，在 /games/create 点菜单会拼成 /games/history → 404
+    .map((r) => ({ path: r.path ? `/${r.path.replace(/^\/+/, '')}` : '/', title: r.meta?.title as string })),
 )
 
 async function onLogout() {
