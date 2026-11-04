@@ -19,6 +19,24 @@ pnpm build:web         # 构建前端到 web/dist（构建前先停掉 wrangler 
 pnpm typecheck         # 全仓类型检查
 ```
 
+两种启动方式，按需要选一种：
+
+**A. 单端口（默认，最省事）** —— 前后端同源，分享链接/二维码直接可用
+
+```bash
+pnpm build:web      # 首次或前端改动后执行（执行前先停掉 wrangler dev）
+pnpm dev:worker     # 打开 http://127.0.0.1:8787
+```
+
+**B. 双端口（前端要热更新）** —— 终端 1 跑 Worker，终端 2 跑 Vite
+
+```bash
+pnpm dev:worker     # http://127.0.0.1:8787（API + 模板分发）
+pnpm dev:web        # http://127.0.0.1:5173（HMR，/api 与 /t 已 proxy 到 8787）
+```
+
+⚠️ 常见坑：在 `wrangler dev` 运行中执行 `pnpm build:web` 会让 vite 清空 `web/dist`，wrangler 的资产 watcher 随之报 EPERM 失效，之后所有页面路由变 404（API 仍正常）。处理办法：杀掉 workerd 进程后重启 `pnpm dev:worker`。因此**先构建、后启动**，或改动前端时改用方式 B。
+
 冒烟脚本（需先启动 dev worker 并完成数据导入）：
 
 ```bash
