@@ -1,0 +1,102 @@
+/* ============================================================
+ * 主题系统
+ * 结构：
+ *   1. 应用层 token（--kp-*）：亮 / 暗两套
+ *   2. 主题色预设（html[data-accent=…]）：覆盖 Element Plus 主色及派生色阶
+ *   3. 全局视觉打磨：圆角 / 阴影 / 滚动条 / 过渡
+ * 引入顺序要求：必须在 element-plus 主样式与 dark/css-vars.css 之后引入。
+ * ============================================================ */
+
+/* ---------- 1. 应用层 token ---------- */
+:root {
+  --kp-sidebar-bg: #ffffff;
+  --kp-sidebar-border: var(--el-border-color-light);
+  --kp-header-bg: color-mix(in srgb, var(--el-bg-color) 86%, transparent);
+  --kp-card-radius: 12px;
+  --kp-menu-item-radius: 10px;
+}
+
+html.dark {
+  --kp-sidebar-bg: #16181d;
+  --kp-sidebar-border: #26292f;
+}
+
+/* ---------- 2. 主题色预设 ----------
+ * 派生色阶用 color-mix 混合 var(--el-bg-color)：
+ * 亮色模式向白混合、暗色模式向深底混合，一套定义两种模式同时成立。
+ * 选择器用 html[data-accent]（0,1,1）与 EP dark 的 html.dark 同级，
+ * 且本文件在其后引入，保证暗色下也能覆盖 EP 的默认派生色阶。
+ */
+:root,
+html[data-accent='blue'] {
+  --el-color-primary: #409eff;
+}
+html[data-accent='violet'] {
+  --el-color-primary: #7c5cff;
+}
+html[data-accent='teal'] {
+  --el-color-primary: #0d9488;
+}
+html[data-accent='orange'] {
+  --el-color-primary: #f97316;
+}
+html[data-accent='rose'] {
+  --el-color-primary: #e11d48;
+}
+
+html[data-accent] {
+  --el-color-primary-light-3: color-mix(in srgb, var(--el-color-primary) 70%, var(--el-bg-color));
+  --el-color-primary-light-5: color-mix(in srgb, var(--el-color-primary) 50%, var(--el-bg-color));
+  --el-color-primary-light-7: color-mix(in srgb, var(--el-color-primary) 30%, var(--el-bg-color));
+  --el-color-primary-light-8: color-mix(in srgb, var(--el-color-primary) 20%, var(--el-bg-color));
+  --el-color-primary-light-9: color-mix(in srgb, var(--el-color-primary) 12%, var(--el-bg-color));
+  --el-color-primary-dark-2: color-mix(in srgb, var(--el-color-primary) 78%, black);
+}
+/* 暗色下 dark-2 用于 active 文本，应向亮色混合 */
+html.dark[data-accent] {
+  --el-color-primary-dark-2: color-mix(in srgb, var(--el-color-primary) 78%, white);
+}
+
+/* ---------- 3. 全局视觉打磨 ---------- */
+body {
+  background: var(--el-bg-color-page);
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* 卡片：统一圆角与柔和阴影 */
+.el-card {
+  border-radius: var(--kp-card-radius);
+  border-color: var(--el-border-color-lighter);
+  transition: box-shadow 0.2s ease, background-color 0.25s ease, border-color 0.25s ease;
+}
+.el-card.is-always-shadow {
+  box-shadow: 0 1px 3px rgb(0 0 0 / 4%), 0 6px 20px rgb(0 0 0 / 5%);
+}
+
+/* 弹层圆角跟随 */
+.el-popper.is-light,
+.el-dialog,
+.el-message-box {
+  border-radius: var(--kp-card-radius);
+}
+
+/* 细滚动条 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--el-border-color);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--el-text-color-disabled);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 表格行悬浮更明显 */
+.el-table .el-table__row {
+  transition: background-color 0.15s ease;
+}

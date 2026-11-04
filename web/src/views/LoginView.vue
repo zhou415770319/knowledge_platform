@@ -1,7 +1,12 @@
 <template>
   <div class="login-page">
+    <div class="theme-float"><ThemeToggle /></div>
     <el-card class="login-card">
-      <h2 class="title">在线测试游戏生成平台</h2>
+      <div class="brand">
+        <div class="brand-logo"><el-icon :size="26"><Trophy /></el-icon></div>
+        <h2 class="title">在线测试游戏生成平台</h2>
+        <p class="subtitle">知识点抽题 · 免登录游玩 · 自动判分</p>
+      </div>
       <el-tabs v-model="tab">
         <el-tab-pane label="登录" name="login">
           <el-form @submit.prevent="doLogin">
@@ -52,8 +57,10 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { Trophy } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import { ApiError } from '../lib/api'
+import ThemeToggle from '../components/ThemeToggle.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -127,9 +134,75 @@ async function doRegister() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--el-fill-color-lighter);
+  background: var(--el-bg-color-page);
+  position: relative;
+  overflow: hidden;
+  transition: background-color 0.25s ease;
 }
-.login-card { width: 400px; }
-.title { text-align: center; margin: 4px 0 16px; font-size: 18px; }
+/* 主色光斑装饰 */
+.login-page::before,
+.login-page::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(90px);
+  pointer-events: none;
+}
+.login-page::before {
+  width: 480px;
+  height: 480px;
+  top: -140px;
+  right: -100px;
+  background: var(--el-color-primary);
+  opacity: 0.28;
+}
+.login-page::after {
+  width: 420px;
+  height: 420px;
+  bottom: -160px;
+  left: -120px;
+  background: var(--el-color-primary);
+  opacity: 0.14;
+}
+html.dark .login-page::before { opacity: 0.18; }
+html.dark .login-page::after { opacity: 0.1; }
+
+.theme-float {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+}
+
+.login-card {
+  width: 420px;
+  border-radius: 16px;
+  padding: 8px 10px 4px;
+  position: relative;
+  z-index: 1;
+}
+.brand { text-align: center; margin: 6px 0 2px; }
+.brand-logo {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 10px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(135deg, var(--el-color-primary), var(--el-color-primary-dark-2));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--el-color-primary) 35%, transparent);
+}
+.title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--el-text-color-primary);
+}
+.subtitle {
+  margin: 6px 0 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
 .btn-block { width: 100%; }
 </style>
