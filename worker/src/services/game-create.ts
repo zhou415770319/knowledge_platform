@@ -19,7 +19,10 @@ export function genShareCode(len = 8): string {
 }
 
 export type CreateGameInput = {
-  kpId: number
+  /** 单知识点（复习局沿用此字段） */
+  kpId?: number
+  /** 多知识点（1–10 个），与 kpId 至少给一个；优先使用 */
+  kpIds?: number[]
   templateId: number
   difficulty: number // 1 | 2 | 3
   questionCount: number // 5–30
@@ -86,17 +89,30 @@ export async function createGame(env: Env, userId: number, input: CreateGameInpu
   const questionCount = Math.max(5, Math.min(30, Math.round(input.questionCount || 10)))
   const playLimit = Math.max(1, Math.min(20, Math.round(input.playLimit || 1)))
 
-  const kp = await env.DB.prepare(
+  // 多/单知识点归一：去重、过滤非法 id、上限 10
+  const ids = [...new Set([...(input.kpIds ?? []), ...(input.kpId != null ? [input.kpId] : [])])]
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n > 0)
+  if (!ids.length) throw new AppError('VALIDATION_ERROR', '缺少知识点')
+  if (ids.length > 10) throw new AppError('VALIDATION_ERROR', '最多选择 10 个知识点')
+
+  const { results: kpRows } = await env.DB.prepare(
     `SELECT id, name, subject, grade, COALESCE(summary,'') AS summary, parent_id, path, level
-       FROM knowledge_points WHERE id = ?`,
+       FROM knowledge_points WHERE id IN (${ids.map(() => '?').join(',')})`,
   )
-    .bind(input.kpId)
-    .first<KpRow>()
-  if (!kp) throw new AppError('NOT_FOUND', '知识点不存在')
-  if (kp.level < 5) {
-    // 允许挂任一层级，但非叶子点通常没有题；给出明确错误而不是空游戏
-    const n = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM questions WHERE kp_id = ?`).bind(kp.id).first<{ n: number }>())?.n ?? 0
-    if (n === 0) throw new AppError('VALIDATION_ERROR', '该知识点下没有题目，请选择具体知识点（第 5 层）')
+    .bind(...ids)
+    .all<KpRow>()
+  const kpMap = new Map((kpRows ?? []).map((r) => [r.id, r]))
+  const missing = ids.filter((id) => !kpMap.has(id))
+  if (missing.length) throw new AppError('NOT_FOUND', `知识点不存在（id: ${missing.join(', ')}）`)
+  const kps = ids.map((id) => kpMap.get(id)!) // 保持用户选择的顺序
+
+  for (const kp of kps) {
+    if (kp.level < 5) {
+      // 允许挂任一层级，但非叶子点通常没有题；给出明确错误而不是空游戏
+      const n = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM questions WHERE kp_id = ?`).bind(kp.id).first<{ n: number }>())?.n ?? 0
+      if (n === 0) throw new AppError('VALIDATION_ERROR', `「${kp.name}」下没有题目，请选择具体知识点（第 5 层）`)
+    }
   }
 
   const tpl = await env.DB.prepare(
@@ -107,20 +123,38 @@ export async function createGame(env: Env, userId: number, input: CreateGameInpu
   if (!tpl) throw new AppError('NOT_FOUND', '游戏模板不存在')
   if (tpl.status !== 'published') throw new AppError('VALIDATION_ERROR', '模板未上架，不能用于生成游戏')
 
-  // ---- 抽题（含 AI 补题与扣次）----
-  const pick = await pickQuestions(env, kp.id, questionCount, difficulty, {
-    subject: kp.subject,
-    grade: kp.grade,
-    name: kp.name,
-    summary: kp.summary,
-  }, { excludeIds: input.excludeIds ?? [] })
-  if (!pick.picked.length) throw new AppError('VALIDATION_ERROR', '该知识点题库为空且 AI 补题失败，无法生成游戏')
+  // ---- 抽题：题量按知识点均摊（余数分给前几个），逐个调用（含 AI 补题与扣次）----
+  const base = Math.floor(questionCount / kps.length)
+  let rem = questionCount % kps.length
+  const picks: { pick: Awaited<ReturnType<typeof pickQuestions>>; kp: KpRow }[] = []
+  for (const kp of kps) {
+    const need = rem-- > 0 ? base + 1 : base
+    if (need <= 0) continue
+    const pick = await pickQuestions(env, kp.id, need, difficulty, {
+      subject: kp.subject,
+      grade: kp.grade,
+      name: kp.name,
+      summary: kp.summary,
+    }, { excludeIds: input.excludeIds ?? [] })
+    picks.push({ pick, kp })
+  }
+
+  const picked = picks.flatMap((p) => p.pick.picked)
+  if (!picked.length) throw new AppError('VALIDATION_ERROR', '所选知识点的题库均为空且 AI 补题失败，无法生成游戏')
+  const genModes = new Set(picks.map((p) => p.pick.genMode))
+  const genMode = genModes.size === 1 ? picks[0].pick.genMode : 'mixed'
+  const shortfall = picks.reduce((s, p) => s + p.pick.shortfall, 0)
+  const aiGenerated = picks.reduce((s, p) => s + p.pick.aiGenerated, 0)
+  const supplyCapped = picks.some((p) => p.pick.supplyCapped)
 
   // ---- 落库 ----
-  const snap = await kpSnapshot(env, kp)
+  const primary = kps[0]
+  const snaps: Record<string, unknown>[] = []
+  for (const kp of kps) snaps.push(await kpSnapshot(env, kp))
   const shareCode = genShareCode()
   const isReview = !!input.excludeIds?.length
-  const title = (input.title || '').trim() || `${isReview ? '复习·' : ''}${kp.name}·${tpl.name}`
+  const kpTitle = kps.length > 1 ? `${primary.name}等${kps.length}个知识点` : primary.name
+  const title = (input.title || '').trim() || `${isReview ? '复习·' : ''}${kpTitle}·${tpl.name}`
   const now = new Date().toISOString()
 
   const res = await env.DB.prepare(
@@ -130,18 +164,20 @@ export async function createGame(env: Env, userId: number, input: CreateGameInpu
   )
     .bind(
       title,
-      kp.id,
-      JSON.stringify(snap),
+      primary.id,
+      JSON.stringify(snaps[0]),
       tpl.id,
       difficulty,
-      pick.picked.length,
+      picked.length,
       playLimit,
       input.allowReplay ? 1 : 0,
-      pick.genMode,
+      genMode,
       JSON.stringify({
         requestedCount: questionCount,
-        shortfall: pick.shortfall,
-        supplyCapped: pick.supplyCapped,
+        shortfall,
+        supplyCapped,
+        kpIds: ids,
+        ...(kps.length > 1 ? { kpSnapshots: snaps } : {}),
         ...(input.excludeIds?.length ? { review: true, excludedWrongIds: input.excludeIds } : {}),
       }),
       shareCode,
@@ -152,24 +188,24 @@ export async function createGame(env: Env, userId: number, input: CreateGameInpu
 
   const gameId = res.meta.last_row_id
   await env.DB.batch(
-    pick.picked.map((q, i) =>
+    picked.map((q, i) =>
       env.DB
         .prepare(`INSERT INTO game_questions (game_id, question_id, seq, question_snapshot_json) VALUES (?, ?, ?, ?)`)
         .bind(gameId, q.id, i + 1, JSON.stringify(questionSnapshot(q, i + 1))),
     ),
   )
-  await recordUsages(env, gameId, pick.picked.map((q) => q.id))
+  await recordUsages(env, gameId, picked.map((q) => q.id))
 
   return {
     gameId,
     shareCode,
     title,
-    questionCount: pick.picked.length,
+    questionCount: picked.length,
     requestedCount: questionCount,
-    shortfall: pick.shortfall,
-    genMode: pick.genMode,
-    aiGenerated: pick.aiGenerated,
-    supplyCapped: pick.supplyCapped,
+    shortfall,
+    genMode: genMode as CreateGameResult['genMode'],
+    aiGenerated,
+    supplyCapped,
     template: { id: tpl.id, code: tpl.code, name: tpl.name, mode: tpl.mode, entryPath: tpl.entry_path },
   }
 }

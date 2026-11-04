@@ -8,26 +8,53 @@
       </el-steps>
     </el-card>
 
-    <!-- Step 1 · 知识点 -->
+    <!-- Step 1 · 学科 + 知识点（多选） -->
     <el-card v-show="step === 0" shadow="never" class="mt">
-      <div class="step-body">
+      <div class="subject-bar">
+        <span class="bar-label">选择学科</span>
+        <el-radio-group v-model="subject">
+          <el-radio-button v-for="s in dict.subjects" :key="s.code" :value="s.code">{{ s.label }}</el-radio-button>
+        </el-radio-group>
+      </div>
+      <div class="step-body mt">
         <div class="tree-pane">
-          <KnowledgeTree :selected-id="kp?.id ?? null" @select="onSelectKp" />
+          <KnowledgeTree
+            v-if="subject"
+            ref="treeRef"
+            :key="subject"
+            multiple
+            :subject-code="subject"
+            @check="onCheck"
+          />
+          <el-empty v-else description="请先选择学科" />
         </div>
         <div class="kp-pane">
-          <el-descriptions v-if="kp" :column="1" border title="已选知识点">
-            <el-descriptions-item label="名称">{{ kp.name }}</el-descriptions-item>
-            <el-descriptions-item label="层级">
-              <el-tag v-if="kp.level < 5" type="warning" size="small">非具体知识点（第{{ kp.level }}层）</el-tag>
-              <el-tag v-else type="success" size="small">具体知识点</el-tag>
-            </el-descriptions-item>
-            <el-descriptions-item label="学科 / 年级">{{ kp.subject }} · {{ kp.grade }}</el-descriptions-item>
-            <el-descriptions-item label="直接题量">
-              <el-tag :type="kp.questionCount > 0 ? 'primary' : 'danger'" size="small">{{ kp.questionCount }} 题</el-tag>
-              <span v-if="kp.questionCount > 0 && kp.questionCount < 15" class="hint">题库较薄，生成时会尝试 AI 补题</span>
-            </el-descriptions-item>
-          </el-descriptions>
-          <el-empty v-else description="在左侧选择一个知识点" />
+          <div class="sel-head">
+            <span class="sel-title">已选知识点 <b :class="{ over: selected.length > 10 }">{{ selected.length }}</b>/10</span>
+            <span v-if="selected.length" class="hint">题库合计 {{ totalQ }} 题{{ totalQ < form.questionCount ? '（不足将尝试 AI 补题）' : '' }}</span>
+          </div>
+          <div v-if="selected.length" class="sel-list">
+            <div v-for="k in selected" :key="k.id" class="sel-item">
+              <div class="sel-main">
+                <span class="sel-name">{{ k.name }}</span>
+                <span class="sel-meta">{{ dict.labelOf('grade', k.grade) }} · 第{{ k.level }}层</span>
+              </div>
+              <el-tag size="small" :type="k.questionCount > 0 ? 'primary' : 'danger'">{{ k.questionCount }} 题</el-tag>
+              <el-button link type="danger" size="small" @click="removeKp(k)">移除</el-button>
+            </div>
+          </div>
+          <el-empty
+            v-else
+            description="在左侧勾选知识点（仅叶子层可勾选，可勾父级全选子级）"
+            :image-size="90"
+          />
+          <el-alert
+            v-if="selected.length > 10"
+            type="error"
+            :closable="false"
+            class="mt"
+            title="最多选择 10 个知识点，请取消部分勾选"
+          />
           <div class="actions">
             <el-button type="primary" :disabled="!canNext1" @click="step = 1">下一步：选模板</el-button>
           </div>
@@ -37,8 +64,8 @@
 
     <!-- Step 2 · 模板 -->
     <el-card v-show="step === 1" shadow="never" class="mt" v-loading="loadingTpl">
-      <el-alert v-if="kp && kp.level < 5" type="warning" :closable="false" class="mb"
-        title="当前选中非具体知识点，生成时将以该节点的直接题目为准（无题会被拒绝）" />
+      <el-alert v-if="selected.length" type="info" :closable="false" class="mb"
+        :title="`将从 ${selected.length} 个知识点按「${form.questionCount} 题」均摊抽题，题库不足的知识点会自动尝试 AI 补题`" />
       <el-empty v-if="!templates.length && !loadingTpl" description="没有匹配该学科/年级的已上架模板" />
       <div class="tpl-grid">
         <div v-for="t in templates" :key="t.id" class="tpl-card" :class="{ active: tpl?.id === t.id }"
@@ -65,7 +92,9 @@
     <el-card v-show="step === 2" shadow="never" class="mt">
       <el-form label-width="110px" style="max-width: 560px">
         <el-form-item label="知识点">
-          <el-tag>{{ kp?.name }}</el-tag>
+          <div class="kp-tags">
+            <el-tag v-for="k in selected" :key="k.id" size="small">{{ k.name }}</el-tag>
+          </div>
         </el-form-item>
         <el-form-item label="模板">
           <el-tag type="success">{{ tpl?.name }}</el-tag>
@@ -109,8 +138,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { api } from '../lib/api'
 import { useDictStore } from '../stores/dict'
 import KnowledgeTree from '../components/KnowledgeTree.vue'
@@ -120,7 +150,9 @@ const router = useRouter()
 const dict = useDictStore()
 
 const step = ref(0)
-const kp = ref<KpTreeNode | null>(null)
+const subject = ref('')
+const selected = ref<KpTreeNode[]>([])
+const treeRef = ref<InstanceType<typeof KnowledgeTree> | null>(null)
 const templates = ref<TplItem[]>([])
 const tpl = ref<TplItem | null>(null)
 const loadingTpl = ref(false)
@@ -149,11 +181,38 @@ type TplItem = {
   allowedGrades: string[]
 }
 
-const canNext1 = computed(() => !!kp.value)
-const defaultTitle = computed(() => (kp.value && tpl.value ? `${kp.value.name}·${tpl.value.name}` : ''))
+const MAX_KPS = 10
 
-function onSelectKp(node: KpTreeNode) {
-  kp.value = node
+onMounted(() => {
+  // 学科单选依赖字典（subjects），进入向导即加载
+  dict.load()
+})
+const canNext1 = computed(() => selected.value.length >= 1 && selected.value.length <= MAX_KPS)
+const totalQ = computed(() => selected.value.reduce((s, k) => s + (k.questionCount || 0), 0))
+const firstKp = computed(() => selected.value[0] ?? null)
+const defaultTitle = computed(() =>
+  firstKp.value && tpl.value
+    ? `${firstKp.value.name}${selected.value.length > 1 ? `等${selected.value.length}个知识点` : ''}·${tpl.value.name}`
+    : '',
+)
+
+/** 切换学科：清空已选（树按 :key 重建，只加载该学科） */
+watch(subject, () => {
+  selected.value = []
+  tpl.value = null
+})
+
+function onCheck(nodes: KpTreeNode[]) {
+  if (nodes.length > MAX_KPS) {
+    ElMessage.warning(`最多选择 ${MAX_KPS} 个知识点`)
+    return // 不更新 selected，下一步按钮保持禁用，提示用户取消
+  }
+  selected.value = nodes
+}
+
+function removeKp(k: KpTreeNode) {
+  treeRef.value?.uncheck(k.id)
+  selected.value = selected.value.filter((x) => x.id !== k.id)
 }
 
 function modeLabel(m: string): string {
@@ -168,14 +227,18 @@ function subjectLabel(code: string): string {
 }
 
 watch(step, async (s) => {
-  if (s === 1 && kp.value) {
+  if (s === 1 && subject.value) {
     loadingTpl.value = true
     tpl.value = null
     try {
+      // 按学科取全部上架模板，年级范围在前端与所选知识点求交集
       const r = await api.get<{ items: TplItem[] }>(
-        `/api/templates?subject=${encodeURIComponent(kp.value.subject)}&grade=${encodeURIComponent(kp.value.grade)}`,
+        `/api/templates?subject=${encodeURIComponent(subject.value)}`,
       )
-      templates.value = r.items
+      const grades = [...new Set(selected.value.map((k) => k.grade))]
+      templates.value = r.items.filter(
+        (t) => !t.allowedGrades.length || t.allowedGrades.some((g) => grades.includes(g)),
+      )
     } finally {
       loadingTpl.value = false
     }
@@ -205,7 +268,7 @@ function stopProgress() {
 }
 
 async function generate() {
-  if (!kp.value || !tpl.value) return
+  if (!canNext1.value || !tpl.value) return
   generating.value = true
   genError.value = ''
   startProgress()
@@ -221,7 +284,7 @@ async function generate() {
       genMode: string
       aiGenerated: number
     }>('/api/games/create', {
-      kpId: kp.value.id,
+      kpIds: selected.value.map((k) => k.id),
       templateId: tpl.value.id,
       difficulty: form.difficulty,
       questionCount: form.questionCount,
@@ -244,12 +307,42 @@ async function generate() {
 .create-page { max-width: 1100px; }
 .mt { margin-top: 16px; }
 .mb { margin-bottom: 12px; }
-.step-body { display: flex; gap: 20px; }
-.tree-pane { width: 420px; flex-shrink: 0; }
-.kp-pane { flex: 1; }
+.subject-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed var(--el-border-color-lighter);
+}
+.bar-label { font-size: 13px; font-weight: 600; color: var(--el-text-color-secondary); }
+.step-body { display: flex; gap: 20px; align-items: stretch; }
+.tree-pane { width: 420px; flex-shrink: 0; min-height: 420px; display: flex; flex-direction: column; }
+.kp-pane { flex: 1; display: flex; flex-direction: column; }
+.sel-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.sel-title { font-weight: 600; color: var(--el-text-color-primary); }
+.sel-title .over { color: var(--el-color-danger); }
+.sel-list {
+  flex: 1;
+  overflow: auto;
+  max-height: 380px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+}
+.sel-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--el-border-color-extra-light);
+}
+.sel-item:last-child { border-bottom: none; }
+.sel-main { flex: 1; min-width: 0; }
+.sel-name { display: block; font-size: 13px; color: var(--el-text-color-primary); }
+.sel-meta { font-size: 12px; color: var(--el-text-color-secondary); }
 .actions { margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end; }
 .hint { color: var(--el-text-color-secondary); font-size: 12px; }
 .ml { margin-left: 8px; }
+.kp-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
 .tpl-card { border: 1px solid var(--el-border-color); border-radius: 8px; padding: 14px; cursor: pointer; transition: all .15s; }
 .tpl-card:hover { border-color: var(--el-color-primary-light-5); }

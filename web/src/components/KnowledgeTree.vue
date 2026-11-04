@@ -13,9 +13,15 @@ import { useKnowledgeStore, type KpTreeNode } from '../stores/knowledge'
 const props = defineProps<{
   /** 选中的知识点 id（高亮 + 双向） */
   selectedId?: number | null
+  /** 多选模式：树显示复选框，勾选仅取叶子节点，通过 check 事件上报 */
+  multiple?: boolean
+  /** 指定学科 code：树跳过学科层，直接从该学科的年级层开始（配合"先选学科"交互） */
+  subjectCode?: string
 }>()
 const emit = defineEmits<{
   (e: 'select', node: KpTreeNode): void
+  /** 多选模式下勾选变化，参数为当前勾选的叶子节点（按树顺序） */
+  (e: 'check', nodes: KpTreeNode[]): void
   /** 树结构变化后通知父页面（创建/删除/移动） */
   (e: 'changed', parentKeys: string[]): void
 }>()
@@ -34,8 +40,15 @@ function nodeKey(data: KpTreeNode) {
 }
 
 async function loadNode(node: Node, resolve: (children: KpTreeNode[]) => void) {
-  const key = node.level === 0 ? 'root' : String(node.data.id)
   try {
+    // 指定学科：跳过学科层，直接以该学科的年级层作为根
+    if (node.level === 0 && props.subjectCode) {
+      const roots = await store.loadChildren('root')
+      const subj = roots.find((r) => r.subject === props.subjectCode || r.name === props.subjectCode)
+      if (!subj) return resolve([])
+      return resolve(await store.loadChildren(String(subj.id)))
+    }
+    const key = node.level === 0 ? 'root' : String(node.data.id)
     const children = await store.loadChildren(key)
     resolve(children)
   } catch {
@@ -45,6 +58,18 @@ async function loadNode(node: Node, resolve: (children: KpTreeNode[]) => void) {
 
 function onSelect(data: KpTreeNode) {
   emit('select', data)
+}
+
+/** 多选：勾选变化 → 上报勾选的叶子节点（getCheckedNodes(true) 仅取叶子） */
+function onCheck() {
+  if (!props.multiple) return
+  const nodes = (treeRef.value.getCheckedNodes(true, false) ?? []) as KpTreeNode[]
+  emit('check', nodes)
+}
+
+/** 取消勾选某个知识点（父组件删除已选项时调用） */
+function uncheck(id: number) {
+  treeRef.value.setChecked(id, false, true)
 }
 
 /** 树上标签：知识点名 + 角标 */
@@ -131,7 +156,7 @@ function refresh(parentKeys: string[]) {
   emit('changed', parentKeys)
 }
 
-defineExpose({ refresh })
+defineExpose({ refresh, uncheck })
 </script>
 
 <template>
@@ -155,8 +180,10 @@ defineExpose({ refresh })
       :props="{ label: 'name', isLeaf: (d: KpTreeNode) => !d.hasChildren }"
       node-key="id"
       highlight-current
+      :show-checkbox="multiple"
       :expand-on-click-node="false"
       @node-click="onSelect"
+      @check="onCheck"
     >
       <template #default="{ data }">
         <span class="kp-tree__node">

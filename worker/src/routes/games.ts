@@ -24,6 +24,8 @@ function originOf(c: { req: { url: string } }): string {
 gamesRoute.post('/create', async (c) => {
   const body = (await c.req.json().catch(() => null)) as null | {
     kpId?: number
+    /** 多知识点（1–10 个），与 kpId 二选一 */
+    kpIds?: number[]
     templateId?: number
     difficulty?: number
     questionCount?: number
@@ -31,12 +33,15 @@ gamesRoute.post('/create', async (c) => {
     allowReplay?: boolean
     title?: string
   }
-  if (!body || !Number.isFinite(Number(body.kpId)) || !Number.isFinite(Number(body.templateId))) {
+  const hasKp = !!body && (Number.isFinite(Number(body.kpId)) || (Array.isArray(body.kpIds) && body.kpIds.length > 0))
+  if (!body || !hasKp || !Number.isFinite(Number(body.templateId))) {
     throw new AppError('VALIDATION_ERROR', '缺少知识点或模板')
   }
   const user = c.get('user') as { id: number }
   const result = await createGame(c.env, user.id, {
-    kpId: Number(body.kpId),
+    ...(Array.isArray(body.kpIds) && body.kpIds.length
+      ? { kpIds: body.kpIds.map(Number) }
+      : { kpId: Number(body.kpId) }),
     templateId: Number(body.templateId),
     difficulty: Number(body.difficulty ?? 2),
     questionCount: Number(body.questionCount ?? 10),
