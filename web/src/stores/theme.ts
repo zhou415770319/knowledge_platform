@@ -6,8 +6,8 @@ export type ThemeMode = 'light' | 'dark' | 'auto'
 
 /** 主题色预设（与 styles/theme.css 中 data-accent 预设一一对应） */
 export const ACCENTS = [
-  { key: 'blue', name: '晴空蓝', color: '#409eff' },
   { key: 'violet', name: '星夜紫', color: '#7c5cff' },
+  { key: 'blue', name: '晴空蓝', color: '#409eff' },
   { key: 'teal', name: '薄荷青', color: '#0d9488' },
   { key: 'orange', name: '活力橙', color: '#f97316' },
   { key: 'rose', name: '晚樱红', color: '#e11d48' },
@@ -21,10 +21,10 @@ function load(): { mode: ThemeMode; accent: AccentKey } {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}')
     return {
       mode: (['light', 'dark', 'auto'] as const).includes(raw.mode) ? raw.mode : 'auto',
-      accent: ACCENTS.some((a) => a.key === raw.accent) ? raw.accent : 'blue',
+      accent: ACCENTS.some((a) => a.key === raw.accent) ? raw.accent : 'violet',
     }
   } catch {
-    return { mode: 'auto', accent: 'blue' }
+    return { mode: 'auto', accent: 'violet' }
   }
 }
 

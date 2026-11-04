@@ -4,7 +4,7 @@
       <div class="brand">
         <div class="brand-logo"><el-icon :size="20"><Trophy /></el-icon></div>
         <div class="brand-text">
-          <span class="brand-name">测试游戏平台</span>
+          <span class="brand-name grad-text">测试游戏平台</span>
           <span class="brand-sub">在线测试游戏生成</span>
         </div>
       </div>
@@ -88,6 +88,10 @@ async function onLogout() {
   border-right: 1px solid var(--kp-sidebar-border);
   transition: background-color 0.25s ease, border-color 0.25s ease;
 }
+html.dark .aside {
+  background: color-mix(in srgb, var(--kp-sidebar-bg) 88%, transparent);
+  backdrop-filter: blur(10px);
+}
 .brand {
   display: flex;
   align-items: center;
@@ -97,20 +101,20 @@ async function onLogout() {
 .brand-logo {
   width: 38px;
   height: 38px;
-  border-radius: 10px;
+  border-radius: 12px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
   color: #fff;
-  background: linear-gradient(135deg, var(--el-color-primary), var(--el-color-primary-dark-2));
-  box-shadow: 0 4px 10px color-mix(in srgb, var(--el-color-primary) 35%, transparent);
+  background-image: var(--kp-grad-btn);
+  box-shadow: var(--kp-glow);
 }
 .brand-name {
   display: block;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 800;
   line-height: 1.25;
-  color: var(--el-text-color-primary);
+  letter-spacing: 0.2px;
 }
 .brand-sub {
   display: block;
@@ -139,9 +143,10 @@ async function onLogout() {
 }
 .menu :deep(.el-menu-item.is-active) {
   position: relative;
-  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--el-color-primary) 20%, transparent), color-mix(in srgb, var(--el-color-primary) 6%, transparent));
   color: var(--el-color-primary);
   font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 22%, transparent);
 }
 .menu :deep(.el-menu-item.is-active)::before {
   content: '';
@@ -152,7 +157,8 @@ async function onLogout() {
   width: 3px;
   height: 18px;
   border-radius: 2px;
-  background: var(--el-color-primary);
+  background-image: var(--kp-grad-btn);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--el-color-primary) 60%, transparent);
 }
 .aside-foot {
   padding: 12px 16px;
@@ -188,7 +194,7 @@ async function onLogout() {
 
 /* ---------- 主区 ---------- */
 .main {
-  background: var(--el-bg-color-page);
+  background: transparent;
   padding: 18px;
   transition: background-color 0.25s ease;
 }

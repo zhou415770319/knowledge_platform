@@ -11,7 +11,7 @@
         var m = s.mode || 'auto'
         var dark = m === 'dark' || (m === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)
         if (dark) document.documentElement.classList.add('dark')
-        document.documentElement.dataset.accent = s.accent || 'blue'
+        document.documentElement.dataset.accent = s.accent || 'violet'
       } catch (e) {}
     </script>
   </head>

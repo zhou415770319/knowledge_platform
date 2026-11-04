@@ -4,8 +4,8 @@
     <el-card class="login-card">
       <div class="brand">
         <div class="brand-logo"><el-icon :size="26"><Trophy /></el-icon></div>
-        <h2 class="title">在线测试游戏生成平台</h2>
-        <p class="subtitle">知识点抽题 · 免登录游玩 · 自动判分</p>
+        <h2 class="title grad-text">在线测试游戏生成平台</h2>
+        <p class="subtitle">把知识点变成游戏 · 抽题 · 判分 · 排行榜</p>
       </div>
       <el-tabs v-model="tab">
         <el-tab-pane label="登录" name="login">
@@ -134,38 +134,38 @@ async function doRegister() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--el-bg-color-page);
+  background: transparent;
   position: relative;
   overflow: hidden;
   transition: background-color 0.25s ease;
 }
-/* 主色光斑装饰 */
+/* 双色光斑装饰（主色 + 品红，StudyQuest 渐变氛围） */
 .login-page::before,
 .login-page::after {
   content: '';
   position: absolute;
   border-radius: 50%;
-  filter: blur(90px);
+  filter: blur(100px);
   pointer-events: none;
 }
 .login-page::before {
-  width: 480px;
-  height: 480px;
-  top: -140px;
-  right: -100px;
+  width: 520px;
+  height: 520px;
+  top: -160px;
+  right: -120px;
   background: var(--el-color-primary);
-  opacity: 0.28;
+  opacity: 0.3;
 }
 .login-page::after {
-  width: 420px;
-  height: 420px;
-  bottom: -160px;
-  left: -120px;
-  background: var(--el-color-primary);
-  opacity: 0.14;
+  width: 460px;
+  height: 460px;
+  bottom: -180px;
+  left: -140px;
+  background: color-mix(in srgb, var(--el-color-primary) 45%, #f472b6);
+  opacity: 0.22;
 }
-html.dark .login-page::before { opacity: 0.18; }
-html.dark .login-page::after { opacity: 0.1; }
+html.dark .login-page::before { opacity: 0.22; }
+html.dark .login-page::after { opacity: 0.16; }
 
 .theme-float {
   position: absolute;
@@ -183,25 +183,26 @@ html.dark .login-page::after { opacity: 0.1; }
 }
 .brand { text-align: center; margin: 6px 0 2px; }
 .brand-logo {
-  width: 52px;
-  height: 52px;
+  width: 54px;
+  height: 54px;
   margin: 0 auto 10px;
-  border-radius: 14px;
+  border-radius: 16px;
   display: grid;
   place-items: center;
   color: #fff;
-  background: linear-gradient(135deg, var(--el-color-primary), var(--el-color-primary-dark-2));
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--el-color-primary) 35%, transparent);
+  background-image: var(--kp-grad-btn);
+  box-shadow: var(--kp-glow);
 }
 .title {
   margin: 0;
-  font-size: 19px;
-  font-weight: 700;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
   color: var(--el-text-color-primary);
 }
 .subtitle {
-  margin: 6px 0 4px;
-  font-size: 12px;
+  margin: 8px 0 4px;
+  font-size: 12.5px;
   color: var(--el-text-color-secondary);
 }
 .btn-block { width: 100%; }

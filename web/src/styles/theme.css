@@ -1,9 +1,9 @@
 /* ============================================================
- * 主题系统
+ * 主题系统（StudyQuest 游戏化风格）
  * 结构：
  *   1. 应用层 token（--kp-*）：亮 / 暗两套
  *   2. 主题色预设（html[data-accent=…]）：覆盖 Element Plus 主色及派生色阶
- *   3. 全局视觉打磨：圆角 / 阴影 / 滚动条 / 过渡
+ *   3. 游戏化视觉：深蓝紫底 + 网格纹理 / 半透明发光卡片 / 渐变主按钮 / 渐变文字
  * 引入顺序要求：必须在 element-plus 主样式与 dark/css-vars.css 之后引入。
  * ============================================================ */
 
@@ -12,13 +12,35 @@
   --kp-sidebar-bg: #ffffff;
   --kp-sidebar-border: var(--el-border-color-light);
   --kp-header-bg: color-mix(in srgb, var(--el-bg-color) 86%, transparent);
-  --kp-card-radius: 12px;
+  --kp-card-radius: 14px;
   --kp-menu-item-radius: 10px;
+
+  /* StudyQuest 风格渐变：由主题色派生，切换主题色时自动跟随 */
+  --kp-grad-btn: linear-gradient(135deg, var(--el-color-primary) 0%, color-mix(in srgb, var(--el-color-primary) 52%, #d946ef) 100%);
+  --kp-grad-hero: linear-gradient(95deg, color-mix(in srgb, var(--el-color-primary) 62%, #a5b4fc) 0%, color-mix(in srgb, var(--el-color-primary) 40%, #f472b6) 100%);
+  --kp-glow: 0 4px 18px color-mix(in srgb, var(--el-color-primary) 40%, transparent);
+  --kp-grid-line: transparent;
+  --kp-aurora: transparent;
 }
 
 html.dark {
-  --kp-sidebar-bg: #16181d;
-  --kp-sidebar-border: #26292f;
+  --kp-sidebar-bg: #16122b;
+  --kp-sidebar-border: rgba(148, 163, 255, 0.1);
+
+  /* 深蓝紫底：页面 / 卡片 / 弹层三级层次 */
+  --el-bg-color-page: #141126;
+  --el-bg-color: #1f1b3a;
+  --el-bg-color-overlay: #262150;
+  --el-border-color: rgba(148, 163, 255, 0.2);
+  --el-border-color-light: rgba(148, 163, 255, 0.14);
+  --el-border-color-lighter: rgba(148, 163, 255, 0.1);
+  --el-border-color-extra-light: rgba(148, 163, 255, 0.07);
+  --el-fill-color-light: rgba(148, 163, 255, 0.08);
+  --el-fill-color-lighter: rgba(148, 163, 255, 0.05);
+
+  --kp-grid-line: rgba(148, 163, 255, 0.05);
+  --kp-aurora: radial-gradient(1100px 520px at 50% -12%, rgba(124, 92, 255, 0.2), transparent 65%);
+  --kp-glow: 0 4px 20px color-mix(in srgb, var(--el-color-primary) 55%, transparent);
 }
 
 /* ---------- 2. 主题色预设 ----------
@@ -28,11 +50,11 @@ html.dark {
  * 且本文件在其后引入，保证暗色下也能覆盖 EP 的默认派生色阶。
  */
 :root,
-html[data-accent='blue'] {
-  --el-color-primary: #409eff;
-}
 html[data-accent='violet'] {
   --el-color-primary: #7c5cff;
+}
+html[data-accent='blue'] {
+  --el-color-primary: #409eff;
 }
 html[data-accent='teal'] {
   --el-color-primary: #0d9488;
@@ -59,18 +81,63 @@ html.dark[data-accent] {
 
 /* ---------- 3. 全局视觉打磨 ---------- */
 body {
-  background: var(--el-bg-color-page);
+  background-color: var(--el-bg-color-page);
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-/* 卡片：统一圆角与柔和阴影 */
+/* 暗色：网格纹理 + 顶部极光光晕，营造游戏化氛围 */
+html.dark body {
+  background-image:
+    linear-gradient(var(--kp-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--kp-grid-line) 1px, transparent 1px),
+    var(--kp-aurora);
+  background-size: 36px 36px, 36px 36px, 100% 100%;
+  background-attachment: fixed;
+}
+
+/* 渐变文字工具类（hero 标题 / 关键数字） */
+.grad-text {
+  background: var(--kp-grad-hero);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/* 卡片：统一圆角、暗色半透明面板、hover 主色描边 + 发光 */
 .el-card {
   border-radius: var(--kp-card-radius);
   border-color: var(--el-border-color-lighter);
-  transition: box-shadow 0.2s ease, background-color 0.25s ease, border-color 0.25s ease;
+  transition: box-shadow 0.2s ease, background-color 0.25s ease, border-color 0.2s ease, transform 0.2s ease;
 }
 .el-card.is-always-shadow {
   box-shadow: 0 1px 3px rgb(0 0 0 / 4%), 0 6px 20px rgb(0 0 0 / 5%);
+}
+html.dark .el-card {
+  background: color-mix(in srgb, var(--el-bg-color) 84%, transparent);
+  border-color: rgba(148, 163, 255, 0.12);
+  backdrop-filter: blur(6px);
+}
+html.dark .el-card:hover {
+  border-color: color-mix(in srgb, var(--el-color-primary) 38%, transparent);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--el-color-primary) 14%, transparent);
+}
+
+/* 主按钮：紫→品红渐变 + 外发光（与 StudyQuest CTA 一致） */
+.el-button--primary:not(.is-plain):not(.is-text):not(.is-link):not(.is-disabled) {
+  background-color: var(--el-color-primary);
+  background-image: var(--kp-grad-btn);
+  border-color: transparent;
+  box-shadow: var(--kp-glow);
+  font-weight: 600;
+  transition: filter 0.18s ease, box-shadow 0.2s ease, transform 0.12s ease;
+}
+.el-button--primary:not(.is-plain):not(.is-text):not(.is-link):not(.is-disabled):hover {
+  filter: brightness(1.1);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--el-color-primary) 55%, transparent);
+}
+.el-button--primary:not(.is-plain):not(.is-text):not(.is-link):not(.is-disabled):active {
+  transform: translateY(1px);
 }
 
 /* 弹层圆角跟随 */

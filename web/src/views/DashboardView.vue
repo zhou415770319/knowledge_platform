@@ -210,7 +210,15 @@ function fmt(s: string): string {
 .head { display: flex; justify-content: space-between; align-items: center; }
 .stat-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px; }
 .stat { background: var(--el-fill-color-light); border-radius: 8px; padding: 16px; text-align: center; }
-.stat .num { font-size: 26px; font-weight: 600; color: var(--el-color-primary); }
+.stat .num {
+  font-size: 26px;
+  font-weight: 700;
+  background-image: var(--kp-grad-hero);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
 .stat .lbl { margin-top: 4px; font-size: 13px; color: var(--el-text-color-secondary); }
 .subject-dist { border-top: 1px solid var(--el-border-color-lighter); padding-top: 12px; }
 .dist-title { font-size: 13px; color: var(--el-text-color-secondary); margin-bottom: 8px; }
