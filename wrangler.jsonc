@@ -33,7 +33,7 @@
     { "binding": "BUCKET", "bucket_name": "kp-templates" }
   ],
   "kv_namespaces": [
-    { "binding": "CACHE", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }
+    { "binding": "CACHE", "id": "d881cbd635864573b8ca48278f2f003b" }
   ],
   "vars": {
     "PUBLIC_BASE_URL": "http://localhost:8787"
