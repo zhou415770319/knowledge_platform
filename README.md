@@ -51,6 +51,9 @@ node scripts/e2e-us5.mjs     # 浏览器全链路（生成→扫码→游玩→�
 
 ## 部署（公网域名）
 
+> **生产地址**：https://knowledge.feiyumdm.cn （自定义域名，2026-11-05 上线）
+> 部署命令：`npx wrangler deploy --config wrangler.deploy.jsonc`（R2 开通前用无 R2 的临时配置）
+
 1. **资源清单**（已写入 `wrangler.jsonc`）：
 
    | 类型 | 名称 | 标识 | 绑定 |

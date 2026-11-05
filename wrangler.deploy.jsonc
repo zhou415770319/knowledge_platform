@@ -27,6 +27,6 @@
     { "binding": "CACHE", "id": "d881cbd635864573b8ca48278f2f003b" }
   ],
   "vars": {
-    "PUBLIC_BASE_URL": "https://knowledge-platform.zhoufei415770319.workers.dev"
+    "PUBLIC_BASE_URL": "https://knowledge.feiyumdm.cn"
   }
 }
