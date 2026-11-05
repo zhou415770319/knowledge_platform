@@ -57,8 +57,9 @@ const ICONS: Record<string, Component> = {
 }
 
 const menuItems = computed(() =>
+  // 根路径 '/' 同时承载公开首页与后台布局，取带 children 的那条
   router.options.routes
-    .find((r) => r.path === '/')
+    .find((r) => r.path === '/' && r.children?.length)
     ?.children?.filter((r) => {
       if (r.meta?.hidden || !r.meta?.title) return false // 空标题（redirect 项）不入菜单
       const roles = r.meta?.roles as string[] | undefined

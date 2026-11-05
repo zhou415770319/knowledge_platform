@@ -5,12 +5,13 @@ import { useAuthStore } from '../stores/auth'
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
+    // 公开首页（营销落地页）：无需登录，登录用户也可访问
+    { path: '/', component: () => import('../views/LandingView.vue'), meta: { public: true, title: '把知识点变成游戏' } },
     { path: '/login', component: () => import('../views/LoginView.vue'), meta: { public: true, title: '登录' } },
     {
       path: '/',
       component: () => import('../layouts/MainLayout.vue'),
       children: [
-        { path: '', redirect: '/dashboard' },
         { path: 'dashboard', component: () => import('../views/DashboardView.vue'), meta: { title: '首页看板', icon: 'Odometer' } },
         { path: 'knowledge', component: () => import('../views/KnowledgeView.vue'), meta: { title: '知识点管理', icon: 'Collection' } },
         { path: 'questions', component: () => import('../views/PlaceholderView.vue'), meta: { title: '题库', icon: 'EditPen', hidden: true } },

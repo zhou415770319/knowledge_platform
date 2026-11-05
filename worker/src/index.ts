@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import type { AppEnv } from './types'
 import { AppError, ErrorCode } from './lib/errors'
 import { healthRoute } from './routes/health'
+import { publicRoute } from './routes/public'
 import { authRoute } from './routes/auth'
 import { dictRoute } from './routes/dict'
 import { adminAiRoute } from './routes/admin/ai'
@@ -22,6 +23,7 @@ import { adminTemplatesRoute } from './routes/admin/templates'
 const app = new Hono<AppEnv>()
 
 app.route('/api', healthRoute)
+app.route('/api/public', publicRoute)
 app.route('/api/auth', authRoute)
 app.route('/api', dictRoute)
 app.route('/api/admin/ai', adminAiRoute)
