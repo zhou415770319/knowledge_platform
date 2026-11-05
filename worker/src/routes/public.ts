@@ -29,8 +29,7 @@ publicRoute.get('/stats', async (c) => {
   })
 })
 
-publicRoute.get('/templates', async (c) => {
-  const { results } = await c.env.DB.prepare(
+publicRoute.get('/templates', async (c) => {  const { results } = await c.env.DB.prepare(
     `SELECT code, name, description, category
        FROM templates
       WHERE status = 'published'
@@ -39,4 +38,21 @@ publicRoute.get('/templates', async (c) => {
   ).all()
 
   return ok(c, { items: results ?? [] })
+})
+
+/**
+ * 订阅页收款方式（无需登录）
+ * 微信 / 支付宝为管理员上传的收款码（data URL），未配置返回 null，前端据此隐藏该支付方式。
+ */
+publicRoute.get('/pay', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT key, value FROM settings WHERE key IN ('pay_wechat_qr', 'pay_alipay_qr', 'pay_note')`,
+  ).all<{ key: string; value: string }>()
+
+  const map = Object.fromEntries((results ?? []).map((r) => [r.key, r.value]))
+  return ok(c, {
+    wechat: map.pay_wechat_qr || null,
+    alipay: map.pay_alipay_qr || null,
+    note: map.pay_note || '',
+  })
 })

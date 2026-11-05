@@ -8,6 +8,7 @@ import { dictRoute } from './routes/dict'
 import { adminAiRoute } from './routes/admin/ai'
 import { adminDictRoute } from './routes/admin/dict'
 import { adminImportRoute } from './routes/admin/import'
+import { adminPayRoute } from './routes/admin/pay'
 import { knowledgeRoute } from './routes/knowledge'
 import { kpSubmissionsRoute } from './routes/kp-submissions'
 import { questionsRoute } from './routes/questions'
@@ -42,6 +43,7 @@ app.route('/api', historyRoute)
 app.route('/t', tRoute)
 app.route('/api/admin/templates', adminTemplatesRoute)
 app.route('/api/admin/users', adminUsersRoute)
+app.route('/api/admin/pay', adminPayRoute)
 
 app.notFound((c) => c.json({ code: 'NOT_FOUND', message: ErrorCode.NOT_FOUND.message, data: null }, 404))
 
