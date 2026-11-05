@@ -13,6 +13,7 @@ export const leaderboardRoute = new Hono<AppEnv>()
 
 type AttemptRow = {
   device_id: string
+  user_id: number | null
   nickname: string
   score: number
   total: number
@@ -33,7 +34,7 @@ leaderboardRoute.get('/:gameId', async (c) => {
   if (!game) throw new AppError('NOT_FOUND', '游戏不存在')
 
   const { results } = await c.env.DB.prepare(
-    `SELECT device_id, nickname, score, total, duration_ms, abnormal
+    `SELECT device_id, user_id, nickname, score, total, duration_ms, abnormal
        FROM game_attempts
       WHERE game_id = ? AND duplicate = 0 AND abnormal = 0
       ORDER BY id ASC`,
@@ -61,6 +62,7 @@ leaderboardRoute.get('/:gameId', async (c) => {
     .map((r, i) => ({
       rank: i + 1,
       nickname: r.nickname || '',
+      account: !!r.user_id,
       deviceCode: r.device_id.replace(/-/g, '').slice(0, 6).toUpperCase(),
       bestScore: r.score,
       accuracy: r.total > 0 ? Math.round((r.score / r.total) * 100) : 0,

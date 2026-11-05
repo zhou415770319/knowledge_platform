@@ -206,6 +206,7 @@ export const gameAttempts = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     gameId: integer('game_id').notNull(),
     deviceId: text('device_id').notNull(),
+    userId: integer('user_id'), // 登录玩家关联；游客为空
     fingerprint: text('fingerprint').notNull().default(''),
     nickname: text('nickname').notNull().default(''),
     score: integer('score').notNull().default(0),

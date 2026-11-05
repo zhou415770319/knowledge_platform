@@ -10,15 +10,43 @@
  * 安全（宪法 P5）：判分只在服务端做；下发数据永远不含 answer/analysis。
  */
 import { Hono } from 'hono'
+import { getCookie } from 'hono/cookie'
+import type { Context } from 'hono'
 import type { AppEnv } from '../types'
 import { ok } from '../lib/response'
 import { AppError } from '../lib/errors'
 import { ipRateLimit } from '../middleware/rate-limit'
+import { verifySession, SESSION_COOKIE } from '../lib/jwt'
 
 export const playRoute = new Hono<AppEnv>()
 
 /** IP 限流兜底（T067）：/api/play/* 默认 60 次/分钟/IP；第一道限流在 Cloudflare WAF */
 playRoute.use('*', ipRateLimit())
+
+type Viewer = { id: number; username: string; role: string; displayName: string }
+
+/**
+ * 可选登录态：游玩本身免登录，带有效会话时把成绩关联到账号。
+ * 会话无效/过期不报错，按游客处理。
+ */
+async function resolveViewer(c: Context<AppEnv>): Promise<Viewer | null> {
+  const token = getCookie(c, SESSION_COOKIE)
+  const secret = c.env.JWT_SECRET || c.env.APP_SECRET
+  if (!token || !secret) return null
+  try {
+    return (await verifySession(token, secret)) as Viewer | null
+  } catch {
+    return null
+  }
+}
+
+/** 游客别名：去控制字符、限长 24；空则留空（排行榜显示"玩家XXXX"） */
+function sanitizeNick(v: unknown): string {
+  return String(v ?? '')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .trim()
+    .slice(0, 24)
+}
 
 type Snapshot = {
   seq: number
@@ -86,6 +114,7 @@ playRoute.get('/:code', async (c) => {
 
   const kpSnap = safeJson<{ name?: string; chain?: string[] }>(game.kp_snapshot_json) ?? {}
   const wantPairs = PAIR_MODES.has(tpl.code)
+  const viewer = await resolveViewer(c)
 
   // 下发题目：剔除 answer/analysis；pair 模板附 pairsSource（答案文本是游戏元素）
   const publicQuestions = snaps.map((s) => ({
@@ -129,6 +158,9 @@ playRoute.get('/:code', async (c) => {
       quotaExceeded,
       bestScore: quota?.bestScore ?? null,
     },
+    viewer: viewer
+      ? { loggedIn: true, username: viewer.username, displayName: viewer.displayName || viewer.username }
+      : { loggedIn: false, username: null, displayName: null },
   })
 })
 
@@ -171,6 +203,10 @@ playRoute.post('/:code/submit', async (c) => {
     `SELECT * FROM games WHERE share_code = ? AND status = 'active'`,
   ).bind(code).first<GameRow>()
   if (!game) throw new AppError('NOT_FOUND', '游戏不存在或已删除')
+
+  // 登录态：有会话时用账号名（服务端权威），否则用游客别名
+  const viewer = await resolveViewer(c)
+  const nickname = viewer ? viewer.displayName || viewer.username : sanitizeNick(body.nickname)
 
   const now = new Date().toISOString()
 
@@ -231,9 +267,9 @@ playRoute.post('/:code/submit', async (c) => {
     // allow_replay：累加
     stmts.push(
       c.env.DB.prepare(
-        `INSERT INTO game_attempts (game_id, device_id, fingerprint, nickname, score, total, duration_ms, answers_json, wrong_kp_ids_json, abnormal, duplicate, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, 0, ?)`,
-      ).bind(game.id, deviceId, (body.fingerprint || '').slice(0, 128), (body.nickname || '').slice(0, 24),
+        `INSERT INTO game_attempts (game_id, device_id, user_id, fingerprint, nickname, score, total, duration_ms, answers_json, wrong_kp_ids_json, abnormal, duplicate, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, 0, ?)`,
+      ).bind(game.id, deviceId, viewer?.id ?? null, (body.fingerprint || '').slice(0, 128), nickname,
         score, total, durationMs, JSON.stringify(body.answers ?? []), abnormal, now),
     )
     stmts.push(
@@ -244,9 +280,9 @@ playRoute.post('/:code/submit', async (c) => {
   } else {
     stmts.push(
       c.env.DB.prepare(
-        `INSERT INTO game_attempts (game_id, device_id, fingerprint, nickname, score, total, duration_ms, answers_json, wrong_kp_ids_json, abnormal, duplicate, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, 0, ?)`,
-      ).bind(game.id, deviceId, (body.fingerprint || '').slice(0, 128), (body.nickname || '').slice(0, 24),
+        `INSERT INTO game_attempts (game_id, device_id, user_id, fingerprint, nickname, score, total, duration_ms, answers_json, wrong_kp_ids_json, abnormal, duplicate, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, 0, ?)`,
+      ).bind(game.id, deviceId, viewer?.id ?? null, (body.fingerprint || '').slice(0, 128), nickname,
         score, total, durationMs, JSON.stringify(body.answers ?? []), abnormal, now),
     )
     stmts.push(

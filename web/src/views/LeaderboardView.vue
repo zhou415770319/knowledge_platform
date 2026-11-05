@@ -35,6 +35,7 @@
             <template #default="{ row }">
               <template v-if="row.nickname">{{ row.nickname }}</template>
               <span v-else class="anon">玩家{{ row.deviceCode }}</span>
+              <el-tag v-if="row.account" size="small" type="primary" effect="plain" class="ml">账号</el-tag>
               <el-tag v-if="row.mine" size="small" type="success" class="ml">我</el-tag>
             </template>
           </el-table-column>
@@ -87,6 +88,7 @@ const mine = ref<{ rank: number; bestScore: number } | null>(null)
 type Row = {
   rank: number
   nickname: string
+  account?: boolean
   deviceCode: string
   bestScore: number
   accuracy: number

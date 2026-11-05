@@ -34,8 +34,35 @@
           <el-tag size="small" type="success">剩余 {{ play.quota?.remaining }} 次</el-tag>
         </div>
         <div v-if="play.kp?.summary" class="kp-summary">{{ play.kp.summary }}</div>
+
+        <!-- 身份区：免登录可用别名；登录后以账号名记录 -->
+        <div v-if="!preview" class="identity">
+          <template v-if="viewerInfo?.loggedIn">
+            <div class="id-row">
+              <span class="id-badge">👤 已登录</span>
+              <b class="id-name">{{ viewerInfo.displayName }}</b>
+              <el-button link type="primary" size="small" @click="logoutToGuest">切换为游客身份</el-button>
+            </div>
+            <div class="id-hint">成绩将以账号名记录，并出现在排行榜上</div>
+          </template>
+          <template v-else>
+            <el-input
+              v-model="nickname"
+              maxlength="12"
+              show-word-limit
+              placeholder="给自己起个昵称（可留空）"
+              class="nick-input"
+            />
+            <div class="id-hint">
+              <router-link :to="loginLink">登录账号</router-link> · 成绩记在账号名下
+              <span class="dot">·</span>
+              <router-link :to="registerLink">注册新账号</router-link>（需管理员开通）
+            </div>
+          </template>
+        </div>
+
         <el-button type="primary" size="large" class="start-btn" @click="start">开始游戏</el-button>
-        <div class="tip">免登录 · 成绩自动记录</div>
+        <div class="tip">无需登录即可游玩 · 成绩自动记录</div>
       </div>
     </el-card>
 
@@ -96,11 +123,20 @@ type PlayData = {
   questions: { seq: number; type: string; stem: string; options: { key: string; text: string }[]; difficulty: number }[]
   pairsSource?: { seq: number; left: string; right: string; key: string }[]
   quota?: { playedCount: number; remaining: number; alreadyPlayed: boolean; quotaExceeded: boolean; bestScore: number | null }
+  viewer?: { loggedIn: boolean; username: string | null; displayName: string | null }
 }
 const play = ref<Partial<PlayData>>({})
 const entryPath = ref('/templates/fallback/index.html')
 const gameData = ref<Record<string, unknown>>({})
 const playerRef = ref<InstanceType<typeof GamePlayer>>()
+
+/** 游客昵称：本地记住，下次进来自动带上，可随时改 */
+const NICK_KEY = 'kp-nickname'
+const nickname = ref(localStorage.getItem(NICK_KEY) ?? '')
+const viewerInfo = computed(() => play.value.viewer)
+
+const loginLink = computed(() => ({ path: '/login', query: { redirect: route.fullPath } }))
+const registerLink = computed(() => ({ path: '/login', query: { redirect: route.fullPath, tab: 'register' } }))
 
 type SubmitResult = {
   score: number
@@ -182,7 +218,16 @@ async function load() {
 }
 
 function start() {
+  // 游客昵称本地留存，下次进来自动带出；登录用户以账号名为准
+  if (!viewerInfo.value?.loggedIn) localStorage.setItem(NICK_KEY, nickname.value.trim())
   phase.value = 'playing'
+}
+
+/** 退出登录，改回游客身份（不影响已有成绩） */
+async function logoutToGuest() {
+  await api.post('/api/auth/logout').catch(() => null)
+  ElMessage.success('已切换为游客身份')
+  await load()
 }
 
 async function onResult(payload: Record<string, unknown>) {
@@ -202,6 +247,7 @@ async function onResult(payload: Record<string, unknown>) {
     const r = await api.post<SubmitResult>(`/api/play/${shareCode.value}/submit`, {
       deviceId,
       fingerprint,
+      nickname: nickname.value.trim(),
       durationMs: Number(payload.durationMs ?? 0),
       answers: payload.answers ?? [],
     })
@@ -256,5 +302,23 @@ function back() {
 .kp-summary { color: #666; font-size: 14px; line-height: 1.6; max-width: 520px; margin: 0 auto 18px; white-space: pre-wrap; }
 .start-btn { width: 220px; height: 48px; font-size: 17px; }
 .tip { color: #aaa; font-size: 12px; margin-top: 12px; }
+
+/* 身份区：游客别名 / 已登录账号 */
+.identity { max-width: 380px; margin: 4px auto 20px; }
+.nick-input { width: 100%; }
+.id-row { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.id-badge {
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-color-primary) 26%, transparent);
+}
+.id-name { font-size: 14px; color: var(--el-text-color-primary); }
+.id-hint { margin-top: 8px; font-size: 12px; color: var(--el-text-color-secondary); text-align: center; }
+.id-hint a { color: var(--el-color-primary); text-decoration: none; font-weight: 600; }
+.id-hint a:hover { text-decoration: underline; }
+.dot { margin: 0 4px; color: var(--el-text-color-placeholder); }
 .play-wrap { background: #14161b; padding: 10px; border-radius: 14px; }
 </style>

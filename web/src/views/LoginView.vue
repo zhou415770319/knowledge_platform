@@ -34,7 +34,7 @@
             <el-button type="primary" native-type="submit" :loading="busy" class="btn-block">创建管理员</el-button>
           </el-form>
         </el-tab-pane>
-        <el-tab-pane label="注册（创作者）" name="register">
+        <el-tab-pane label="注册账号" name="register">
           <el-form @submit.prevent="doRegister">
             <el-form-item>
               <el-input v-model="form.username" placeholder="用户名" />
@@ -43,9 +43,9 @@
               <el-input v-model="form.password" type="password" placeholder="密码（至少 8 位）" show-password />
             </el-form-item>
             <el-form-item>
-              <el-input v-model="form.displayName" placeholder="显示名称（可选）" />
+              <el-input v-model="form.displayName" placeholder="显示名称（游戏内展示的名字，可选）" />
             </el-form-item>
-            <el-button native-type="submit" :loading="busy" class="btn-block">提交注册（待管理员启用）</el-button>
+            <el-button native-type="submit" :loading="busy" class="btn-block">注册（需管理员开通）</el-button>
           </el-form>
         </el-tab-pane>
       </el-tabs>
@@ -86,6 +86,10 @@ onMounted(async () => {
       bootstrapOpen.value = true
       tab.value = 'bootstrap'
     }
+  }
+  // 从游玩页跳转过来时可指定默认标签（如 ?tab=register）
+  if (!bootstrapOpen.value && (route.query.tab === 'register' || route.query.tab === 'login')) {
+    tab.value = route.query.tab as string
   }
 })
 
