@@ -19,6 +19,7 @@ import { leaderboardRoute } from './routes/leaderboard'
 import { historyRoute } from './routes/history'
 import { tRoute } from './routes/t-static'
 import { adminTemplatesRoute } from './routes/admin/templates'
+import { adminUsersRoute } from './routes/admin/users'
 
 const app = new Hono<AppEnv>()
 
@@ -40,6 +41,7 @@ app.route('/api/leaderboard', leaderboardRoute)
 app.route('/api', historyRoute)
 app.route('/t', tRoute)
 app.route('/api/admin/templates', adminTemplatesRoute)
+app.route('/api/admin/users', adminUsersRoute)
 
 app.notFound((c) => c.json({ code: 'NOT_FOUND', message: ErrorCode.NOT_FOUND.message, data: null }, 404))
 

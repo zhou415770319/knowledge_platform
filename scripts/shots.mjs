@@ -27,6 +27,7 @@ const PAGES = [
   ['admin-tpl', '/admin/templates'],
   ['leaderboard', '/leaderboard'],
   ['admin-ai', '/admin/ai'],
+  ['admin-users', '/admin/users'],
 ]
 
 class CDP {

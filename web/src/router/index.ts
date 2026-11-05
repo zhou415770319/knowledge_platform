@@ -26,6 +26,7 @@ export const router = createRouter({
         { path: 'leaderboard', component: () => import('../views/LeaderboardView.vue'), meta: { title: '排行榜', icon: 'Trophy' } },
         { path: 'admin/ai', component: () => import('../views/admin/AiConfigView.vue'), meta: { title: 'AI 服务配置', icon: 'Cpu', roles: ['admin'] } },
         { path: 'admin/config', component: () => import('../views/admin/DictView.vue'), meta: { title: '全局配置', icon: 'Setting', roles: ['admin'] } },
+        { path: 'admin/users', component: () => import('../views/admin/UsersView.vue'), meta: { title: '账号管理', icon: 'User', roles: ['admin'] } },
         { path: 'admin/knowledge', component: () => import('../views/admin/KnowledgeImportView.vue'), meta: { title: '默认知识点', icon: 'Download', roles: ['admin'] } },
         { path: 'admin/kp-review', component: () => import('../views/admin/KpReviewView.vue'), meta: { title: '投稿审核', icon: 'Checked', roles: ['admin'] } },
         { path: 'admin/templates', component: () => import('../views/admin/TemplateReviewView.vue'), meta: { title: '模板审核', icon: 'Stamp', roles: ['admin'] } },

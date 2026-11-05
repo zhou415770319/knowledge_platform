@@ -113,7 +113,7 @@ dashboardRoute.get('/todos', async (c) => {
     ])
     const n = (r: typeof pendingKp) => (r.results?.[0] as { n?: number } | undefined)?.n ?? 0
     if (n(pendingKp)) items.push({ type: 'kp', label: '待审核知识点投稿', count: n(pendingKp), link: '/admin/kp-review' })
-    if (n(pendingUser)) items.push({ type: 'user', label: '待开通账号', count: n(pendingUser), link: '/admin/config' })
+    if (n(pendingUser)) items.push({ type: 'user', label: '待开通账号', count: n(pendingUser), link: '/admin/users' })
     if (n(reviewQ)) items.push({ type: 'question', label: '待复核 AI 出题（低置信度）', count: n(reviewQ), link: '/questions' })
     if (n(pendingTpl)) items.push({ type: 'template', label: '待审核模板上架', count: n(pendingTpl), link: '/admin/templates' })
   } else {
