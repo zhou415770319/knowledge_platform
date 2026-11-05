@@ -12,6 +12,7 @@
           <a href="#features">平台能力</a>
           <a href="#modes">玩法</a>
           <a href="#faq">常见问题</a>
+          <router-link to="/subscribe">订阅账户</router-link>
         </nav>
         <div class="nav-actions">
           <ThemeToggle />

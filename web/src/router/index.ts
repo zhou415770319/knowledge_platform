@@ -24,6 +24,7 @@ export const router = createRouter({
         { path: 'history', component: () => import('../views/HistoryView.vue'), meta: { title: '历史记录', icon: 'Clock' } },
         { path: 'wrongbook', component: () => import('../views/WrongBookView.vue'), meta: { title: '错题集', icon: 'Notebook' } },
         { path: 'leaderboard', component: () => import('../views/LeaderboardView.vue'), meta: { title: '排行榜', icon: 'Trophy' } },
+        { path: 'subscribe', component: () => import('../views/SubscribeView.vue'), meta: { title: '订阅账户', icon: 'CreditCard' } },
         { path: 'admin/ai', component: () => import('../views/admin/AiConfigView.vue'), meta: { title: 'AI 服务配置', icon: 'Cpu', roles: ['admin'] } },
         { path: 'admin/config', component: () => import('../views/admin/DictView.vue'), meta: { title: '全局配置', icon: 'Setting', roles: ['admin'] } },
         { path: 'admin/users', component: () => import('../views/admin/UsersView.vue'), meta: { title: '账号管理', icon: 'User', roles: ['admin'] } },

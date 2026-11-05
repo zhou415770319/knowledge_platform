@@ -41,7 +41,7 @@ import { computed, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Trophy, Odometer, Collection, Files, Shop, Clock, Notebook,
-  Cpu, Setting, Download, Checked, Stamp, User,
+  Cpu, Setting, Download, Checked, Stamp, User, CreditCard,
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import ThemeToggle from '../components/ThemeToggle.vue'
@@ -53,7 +53,7 @@ const auth = useAuthStore()
 /** 路由 meta.icon（组件名字符串）→ 图标组件 */
 const ICONS: Record<string, Component> = {
   Odometer, Collection, Files, Shop, Clock, Notebook,
-  Cpu, Setting, Download, Checked, Stamp, Trophy, User,
+  Cpu, Setting, Download, Checked, Stamp, Trophy, User, CreditCard,
 }
 
 const menuItems = computed(() =>

@@ -1,0 +1,32 @@
+{
+  // 临时部署配置：账号尚未开通 R2，去掉 r2_buckets 绑定才能部署成功。
+  // 影响范围：模板上传/下载（/api/templates/*）、模板文件服务（/t/*）、
+  //          知识点导入的 R2 暂存（/api/admin/import/*）会报错；
+  //          首页、生成游戏、游玩、判分、排行榜、错题集均不受影响。
+  //
+  // R2 开通后：执行 `npx wrangler r2 bucket create kp-templates`，
+  // 然后用默认的 wrangler.jsonc 重新部署（`pnpm deploy`），本文件即可弃用。
+  "name": "knowledge-platform",
+  "main": "worker/src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/t/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "knowledge_platform",
+      "database_id": "ffa4e504-3f87-40de-b576-06af9caf655e"
+    }
+  ],
+  "kv_namespaces": [
+    { "binding": "CACHE", "id": "d881cbd635864573b8ca48278f2f003b" }
+  ],
+  "vars": {
+    "PUBLIC_BASE_URL": "https://knowledge-platform.zhoufei415770319.workers.dev"
+  }
+}

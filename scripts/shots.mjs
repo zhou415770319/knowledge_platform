@@ -28,6 +28,7 @@ const PAGES = [
   ['leaderboard', '/leaderboard'],
   ['admin-ai', '/admin/ai'],
   ['admin-users', '/admin/users'],
+  ['subscribe', '/subscribe'],
 ]
 
 class CDP {

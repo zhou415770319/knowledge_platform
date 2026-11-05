@@ -13,3 +13,4 @@ data/
 .workbuddy/dryrun/
 .workbuddy/wrangler.log
 .workbuddy/tmp-*/
+.workbuddy/*.sql
