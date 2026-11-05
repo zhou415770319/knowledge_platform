@@ -40,13 +40,14 @@
         <el-table-column prop="created_at" label="提交时间" width="160">
           <template #default="{ row }">{{ fmt(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="260" fixed="right">
           <template #default="{ row }">
             <template v-if="row.status === 'pending'">
               <el-button size="small" type="success" @click="review(row, true)">通过</el-button>
               <el-button size="small" type="danger" plain @click="review(row, false)">驳回</el-button>
             </template>
             <el-button v-else size="small" @click="showDetail(row)">详情</el-button>
+            <el-button size="small" type="danger" text @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -58,7 +59,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { api } from '../../lib/api'
+import { api, ApiError } from '../../lib/api'
 import { useDictStore } from '../../stores/dict'
 
 const dict = useDictStore()
@@ -110,8 +111,27 @@ async function review(row: Row, approve: boolean) {
   load()
 }
 
-function showDetail(row: Row) {
-  ElMessageBox.alert(
+/** 管理员删除模板（任意状态）：已上架模板若被游戏引用会被后端拒绝 */
+async function remove(row: Row) {
+  try {
+    await ElMessageBox.confirm(
+      `删除模板「${row.name}」会同时移除上传的文件，且无法恢复。确认删除？`,
+      '删除模板',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await api.delete(`/api/templates/${row.id}`)
+    ElMessage.success('已删除')
+    load()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '删除失败')
+  }
+}
+
+function showDetail(row: Row) {  ElMessageBox.alert(
     `<pre style="white-space:pre-wrap;font-size:12px">${JSON.stringify(row.manifest, null, 2)
       .replace(/</g, '&lt;')}</pre>`,
     `${row.name} · manifest`,

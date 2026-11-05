@@ -37,6 +37,13 @@
           <div class="tpl-ops">
             <el-button size="small" @click="router.push(`/templates/market/${t.id}/rules`)">规则</el-button>
             <el-button size="small" type="primary" @click="router.push('/games/create')">用它生成</el-button>
+            <el-button
+              v-if="auth.isAdmin && !t.isOfficial"
+              size="small"
+              type="danger"
+              text
+              @click="remove(t)"
+            >删除</el-button>
           </div>
         </el-card>
       </div>
@@ -47,11 +54,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api } from '../lib/api'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { api, ApiError } from '../lib/api'
 import { useDictStore } from '../stores/dict'
+import { useAuthStore } from '../stores/auth'
 
 const router = useRouter()
 const dict = useDictStore()
+const auth = useAuthStore()
 
 type Tpl = {
   id: number
@@ -91,6 +101,26 @@ async function load() {
     items.value = r.items
   } finally {
     loading.value = false
+  }
+}
+
+/** 管理员在市场内直接下架并删除模板；被游戏引用时后端会拒绝 */
+async function remove(t: Tpl) {
+  try {
+    await ElMessageBox.confirm(
+      `删除模板「${t.name}」会同时移除上传的文件，且无法恢复。确认删除？`,
+      '删除模板',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await api.delete(`/api/templates/${t.id}`)
+    ElMessage.success('已删除')
+    load()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '删除失败')
   }
 }
 

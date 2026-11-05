@@ -41,6 +41,11 @@
         <el-table-column prop="created_at" label="提交时间" width="160">
           <template #default="{ row }">{{ fmt(row.created_at) }}</template>
         </el-table-column>
+        <el-table-column label="操作" width="90" align="center">
+          <template #default="{ row }">
+            <el-button size="small" type="danger" text @click="remove(row)">删除</el-button>
+          </template>
+        </el-table-column>
       </el-table>
       <el-empty v-if="!loadingMine && !mine.length" description="还没有提交过模板" />
     </el-card>
@@ -49,9 +54,9 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { UploadFilled } from '@element-plus/icons-vue'
-import { api } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 
 const file = ref<File | null>(null)
 const fileList = ref<unknown[]>([])
@@ -106,6 +111,26 @@ async function loadMine() {
 
 function statusLabel(s: string): string {
   return ({ pending: '待审', published: '已上架', rejected: '已驳回' } as Record<string, string>)[s] ?? s
+}
+
+/** 删除自己的模板（含 R2 文件）；已被游戏引用或内置模板会被后端拒绝 */
+async function remove(row: Row) {
+  try {
+    await ElMessageBox.confirm(
+      `删除模板「${row.name}」会同时移除上传的文件，且无法恢复。确认删除？`,
+      '删除模板',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await api.delete(`/api/templates/${row.id}`)
+    ElMessage.success('已删除')
+    loadMine()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '删除失败')
+  }
 }
 
 function fmt(s: string): string {

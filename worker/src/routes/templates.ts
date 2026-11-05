@@ -180,3 +180,58 @@ templatesRoute.post('/submit', async (c) => {
     entryPath: v.entryPath,
   })
 })
+
+/**
+ * 删除模板：管理员可删任意上传模板，创作者只能删自己的
+ * 保护规则：内置模板不可删；已被游戏引用时不可删（避免破坏进行中的游戏）
+ * 同时清理 R2 下 tpl/{code}/ 的全部文件
+ */
+templatesRoute.delete('/:id', async (c) => {
+  const id = Number(c.req.param('id'))
+  const user = c.get('user') as { id: number; role: string }
+
+  const t = await c.env.DB.prepare(
+    `SELECT id, code, name, author_id, storage_path, is_official
+       FROM templates WHERE id = ?`,
+  )
+    .bind(id)
+    .first<{
+      id: number
+      code: string
+      name: string
+      author_id: number | null
+      storage_path: string | null
+      is_official: number
+    }>()
+  if (!t) throw new AppError('NOT_FOUND', '模板不存在')
+
+  if (user.role !== 'admin' && t.author_id !== user.id) {
+    throw new AppError('FORBIDDEN', '只能删除自己上传的模板')
+  }
+  if (t.is_official || !t.storage_path) {
+    throw new AppError('VALIDATION_ERROR', '内置模板不可删除')
+  }
+
+  const used = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM games WHERE template_id = ? AND status != 'deleted'`,
+  )
+    .bind(id)
+    .first<{ n: number }>()
+  const usedCount = used?.n ?? 0
+  if (usedCount > 0) {
+    throw new AppError('VALIDATION_ERROR', `该模板已被 ${usedCount} 个游戏使用，请先删除相关游戏`)
+  }
+
+  // 清理 R2 文件（分页删，单页上限 1000）
+  let cursor: string | undefined
+  do {
+    const listed = await c.env.BUCKET.list({ prefix: `${t.storage_path}/`, cursor })
+    const keys = (listed.objects ?? []).map((o) => o.key)
+    if (keys.length) await Promise.all(keys.map((k) => c.env.BUCKET.delete(k)))
+    cursor = listed.truncated ? listed.cursor : undefined
+  } while (cursor)
+
+  await c.env.DB.prepare(`DELETE FROM templates WHERE id = ?`).bind(id).run()
+
+  return ok(c, { id, code: t.code })
+})

@@ -23,6 +23,8 @@ const PAGES = [
   ['games', '/games'],
   ['create', '/games/create'],
   ['market', '/templates/market'],
+  ['tpl-submit', '/templates/submit'],
+  ['admin-tpl', '/admin/templates'],
   ['leaderboard', '/leaderboard'],
   ['admin-ai', '/admin/ai'],
 ]
