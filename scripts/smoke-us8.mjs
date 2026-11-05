@@ -79,7 +79,7 @@ async function main() {
   if (reg.json?.code === 0) {
     const { execSync } = await import('node:child_process')
     execSync(
-      `npx wrangler d1 execute knowledge-platform --local --command "UPDATE users SET status='active' WHERE username='${uname}'" --json`,
+      `npx wrangler d1 execute knowledge_platform --local --command "UPDATE users SET status='active' WHERE username='${uname}'" --json`,
       { cwd: process.cwd(), stdio: 'ignore' },
     )
     // d1 execute 会短暂锁住本地 sqlite，等待锁释放

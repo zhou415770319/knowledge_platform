@@ -4,7 +4,7 @@
 # 说明：D1 自带 Time Travel（30 天内可回滚任意时点）作为兜底；本脚本做异地归档。
 set -euo pipefail
 
-DB_NAME="knowledge-platform"
+DB_NAME="knowledge_platform"
 BUCKET="kp-templates"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT="/tmp/${DB_NAME}-${STAMP}.sql"

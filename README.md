@@ -51,7 +51,15 @@ node scripts/e2e-us5.mjs     # 浏览器全链路（生成→扫码→游玩→�
 
 ## 部署（公网域名）
 
-1. **创建资源**：Cloudflare Dashboard 创建 D1（`knowledge-platform`）、R2（`kp-templates`）、KV（`CACHE`），把 id 填入 `wrangler.jsonc`。
+1. **资源清单**（已写入 `wrangler.jsonc`）：
+
+   | 类型 | 名称 | 标识 | 绑定 |
+   | --- | --- | --- | --- |
+   | D1 | `knowledge_platform` | `ffa4e504-3f87-40de-b576-06af9caf655e` | `DB` |
+   | KV | `knowledge` | 需在控制台复制 Namespace ID 填入 `wrangler.jsonc` 的 `kv_namespaces[0].id` | `CACHE` |
+   | R2 | `kp-templates` | — | `BUCKET` |
+
+   R2 桶若尚未创建，执行 `npx wrangler r2 bucket create kp-templates`。
 2. **Secrets**：
    ```bash
    npx wrangler secret put APP_SECRET   # AES 密钥加密主密钥（32 字节以上随机串）
@@ -59,7 +67,7 @@ node scripts/e2e-us5.mjs     # 浏览器全链路（生成→扫码→游玩→�
    ```
 3. **迁移与部署**：
    ```bash
-   npx wrangler d1 migrations apply knowledge-platform --remote
+   npx wrangler d1 migrations apply knowledge_platform --remote
    pnpm deploy          # = build:web + wrangler deploy
    ```
 4. **域名**：Cloudflare Workers → Settings → Domains & Routes 绑定公网域名；`PUBLIC_BASE_URL`（vars）改为正式域名（二维码与分享链接基于请求 origin，此项为兜底）。

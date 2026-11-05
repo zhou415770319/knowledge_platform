@@ -25,7 +25,7 @@ function check(name, cond, detail = '') {
 function d1(sql) {
   // Windows cmd 下引号参数不能含换行，SQL 必须单行
   const out = execSync(
-    `npx wrangler d1 execute knowledge-platform --local --json --command "${sql.replace(/\s+/g, ' ').replace(/"/g, '\\"').trim()}"`,
+    `npx wrangler d1 execute knowledge_platform --local --json --command "${sql.replace(/\s+/g, ' ').replace(/"/g, '\\"').trim()}"`,
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
   )
   return JSON.parse(out)[0].results

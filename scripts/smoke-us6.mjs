@@ -92,7 +92,7 @@ async function main() {
   // config.review 标记：复习局 created_by=0 不属于 admin，GET /api/games/:id 不可见 → 直接查库
   const { execSync } = await import('node:child_process')
   const out = execSync(
-    `npx wrangler d1 execute knowledge-platform --local --command "SELECT config_json FROM games WHERE id=${rGame.gameId}" --json`,
+    `npx wrangler d1 execute knowledge_platform --local --command "SELECT config_json FROM games WHERE id=${rGame.gameId}" --json`,
     { cwd: process.cwd(), encoding: 'utf8' },
   )
   const configJson = JSON.parse(out)[0]?.results?.[0]?.config_json

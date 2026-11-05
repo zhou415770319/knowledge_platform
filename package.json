@@ -9,8 +9,8 @@
     "dev:worker": "wrangler dev",
     "dev:web": "pnpm --filter web dev",
     "build:web": "pnpm --filter web build",
-    "db:migrate": "wrangler d1 migrations apply knowledge-platform --local",
-    "db:migrate:remote": "wrangler d1 migrations apply knowledge-platform --remote",
+    "db:migrate": "wrangler d1 migrations apply knowledge_platform --local",
+    "db:migrate:remote": "wrangler d1 migrations apply knowledge_platform --remote",
     "deploy": "pnpm build:web && wrangler deploy",
     "typecheck": "pnpm -r typecheck"
   },

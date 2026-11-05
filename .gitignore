@@ -9,3 +9,7 @@ dist/
 .cache/
 data/
 .workbuddy/shots/
+.workbuddy/backup/
+.workbuddy/dryrun/
+.workbuddy/wrangler.log
+.workbuddy/tmp-*/

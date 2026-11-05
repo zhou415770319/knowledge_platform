@@ -1,6 +1,13 @@
 {
   // Cloudflare Worker 配置
-  // 首次部署前需在 dashboard 创建 D1/R2/KV 并替换下方 placeholder id（见 README）
+  //
+  // 远程资源（已与 Cloudflare 账号对齐）：
+  //   D1  : knowledge_platform / ffa4e504-3f87-40de-b576-06af9caf655e
+  //   KV  : knowledge（binding CACHE，填 id 后生效）
+  //   R2  : kp-templates
+  //
+  // 本地开发（wrangler dev）使用 .wrangler/state 下的本地 sqlite，
+  // 与远程数据完全隔离；database_id 仅用于远程连接与部署。
   //
   // 防刷第一道（T067）：上线后在 Cloudflare 控制台 → 安全性 → WAF → 速率限制规则，添加：
   //   匹配 http.request.uri.path contains "/api/play/" → 同一 IP 每分钟 60 次请求 → 阻止
@@ -18,15 +25,15 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "knowledge-platform",
-      "database_id": "local-dev-placeholder"
+      "database_name": "knowledge_platform",
+      "database_id": "ffa4e504-3f87-40de-b576-06af9caf655e"
     }
   ],
   "r2_buckets": [
     { "binding": "BUCKET", "bucket_name": "kp-templates" }
   ],
   "kv_namespaces": [
-    { "binding": "CACHE", "id": "local-dev-placeholder" }
+    { "binding": "CACHE", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }
   ],
   "vars": {
     "PUBLIC_BASE_URL": "http://localhost:8787"
