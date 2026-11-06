@@ -312,6 +312,22 @@ function mergeIndexEntry(index: MarketIndex, entry: MarketTemplate): MarketIndex
   return index
 }
 
+/** base64(UTF-8) → 文本：atob 只给出 Latin-1 字节串，必须再按 UTF-8 解码，否则中文变乱码 */
+function b64ToText(b64: string): string {
+  const bin = atob(b64.replace(/\s/g, ''))
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return new TextDecoder().decode(bytes)
+}
+
+/** 文本 → base64(UTF-8)：先按 UTF-8 取字节再 base64，避免中文被当 Latin-1 */
+function textToB64(text: string): string {
+  const bytes = new TextEncoder().encode(text)
+  let bin = ''
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i])
+  return btoa(bin)
+}
+
 /**
  * 投稿：平台 token 直接在主仓建分支 → 上传文件 → 更新清单 → 开 PR
  * 投稿人无需 GitHub 账号，也不需要 fork；PR 由平台账号代开，正文注明投稿来源。
@@ -347,7 +363,7 @@ export async function submitViaPullRequest(env: Env, input: SubmitInput): Promis
       `${repoPath}/contents/${INDEX_PATH}?ref=${MARKET_BRANCH}`,
     )
     mainIndexSha = remote.sha
-    baseIndex = JSON.parse(atob(remote.content.replace(/\n/g, ''))) as MarketIndex
+    baseIndex = JSON.parse(b64ToText(remote.content)) as MarketIndex
     if (!Array.isArray(baseIndex.templates)) baseIndex.templates = []
   } catch {
     // 主仓无清单时从零构建（正常不会发生）
@@ -371,7 +387,7 @@ export async function submitViaPullRequest(env: Env, input: SubmitInput): Promis
     files: [...input.files.keys()],
   }
   const newIndex = mergeIndexEntry(baseIndex, entry)
-  const newIndexB64 = btoa(unescape(encodeURIComponent(JSON.stringify(newIndex, null, 2))))
+  const newIndexB64 = textToB64(JSON.stringify(newIndex, null, 2))
 
   const putIndex = async (sha?: string) => {
     const body: Record<string, unknown> = { message: `投稿模板 ${input.code}：更新市场清单`, content: newIndexB64, branch }

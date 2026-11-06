@@ -6,7 +6,7 @@ import { zipSync, strToU8 } from '../worker/node_modules/fflate/esm/index.mjs'
 import { readFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 
-const BASE = 'http://127.0.0.1:8787'
+const BASE = process.env.E2E_BASE || 'http://127.0.0.1:8787'
 const OWNER = 'zhou415770319'
 const REPO = 'knowledge-game-templates'
 
@@ -22,7 +22,7 @@ function check(name, cond, extra) {
   }
 }
 
-const cookie = readFileSync('.workbuddy/c.txt', 'utf8')
+const cookie = readFileSync(process.env.E2E_COOKIE || '.workbuddy/c.txt', 'utf8')
   .split('\n')
   .map((l) => l.replace(/^#HttpOnly_/, ''))
   .filter((l) => l && !l.startsWith('#'))
@@ -120,6 +120,8 @@ if (d?.prNumber) {
   const hit = (idxJson.templates ?? []).find((t) => t.code === code)
   check('主仓清单已含新模板', !!hit, (idxJson.templates ?? []).length)
   check('清单条目带投稿人', !!hit?.author, hit)
+  const quiz = (idxJson.templates ?? []).find((t) => t.code === 'quiz-rush')
+  check('合并后历史模板中文未损坏', quiz?.name === '选择题闯关', quiz?.name)
 
   // 5) 市场接口可见（D1 同步）
   const market = await json('/api/templates?subject=math')
