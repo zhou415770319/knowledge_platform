@@ -13,8 +13,8 @@
       </template>
 
       <el-alert type="info" :closable="false" class="mb"
-        title="投稿会创建 GitHub Pull Request，合并 PR 即完成上架（站内合并会自动同步市场清单）"
-        description="也可以直接到 GitHub 仓库 review 合并，之后回来点「同步市场清单」。" />
+        title="投稿者以本人 GitHub 身份提交 PR，合并 PR 即完成上架"
+        description="在本页点「合并上架」会自动合并并同步市场清单（需服务端配置 GITHUB_TOKEN）；也可以直接到 GitHub review 合并，合并后约 10 分钟内自动上架。" />
 
       <el-table :data="prs" v-loading="loadingPrs" stripe>
         <el-table-column prop="number" label="PR" width="70" align="center">
