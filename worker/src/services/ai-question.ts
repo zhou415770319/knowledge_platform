@@ -45,7 +45,7 @@ const SUBJECT_PROMPTS: Record<string, string> = {
   general: '你是资深学科命题专家。题目紧扣知识点，难度适配学段，干扰项合理，解析说清考点。',
 }
 
-function buildMessages(p: AiGenParams): { role: 'system' | 'user'; content: string }[] {
+function buildMessages(p: Pick<AiGenParams, 'subject' | 'grade' | 'kpName' | 'kpSummary' | 'difficulty' | 'count'>): { role: 'system' | 'user'; content: string }[] {
   const subjectPrompt = SUBJECT_PROMPTS[p.subject] ?? SUBJECT_PROMPTS.general
   const gradeLabel = p.grade.replace(/^g/, '年级')
   return [
@@ -109,6 +109,62 @@ function parseAiQuestions(content: string): QuestionInput[] {
 }
 
 export async function generateQuestions(env: Env, p: AiGenParams): Promise<AiGenResult> {
+  const { drafts, rejected } = await generateDraftsForKp(env, p)
+  const items: AiGenItemResult[] = []
+  const now = new Date().toISOString()
+
+  for (const d of drafts) {
+    const confidence = d.confidence
+    const flagged = confidence < 0.7
+    const res = await env.DB.prepare(
+      `INSERT INTO questions (kp_id, type, stem, stem_hash, options_json, answer, analysis, difficulty, source, use_count, quality_flag, confidence, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ai', 0, ?, ?, ?)`,
+    )
+      .bind(
+        p.kpId,
+        d.type,
+        d.stem.trim(),
+        stemHash(d.stem),
+        JSON.stringify(d.options ?? []),
+        (d.answer ?? '').trim(),
+        (d.analysis ?? '').trim(),
+        Math.min(3, Math.max(1, Math.round(d.difficulty))),
+        flagged ? 'review' : null,
+        confidence,
+        now,
+      )
+      .run()
+    items.push({ stem: d.stem, ok: true, id: res.meta.last_row_id, confidence, flagged })
+  }
+  items.push(...rejected)
+
+  return {
+    requested: p.count,
+    generated: items.filter((i) => i.ok).length,
+    rejected: items.filter((i) => !i.ok).length,
+    items,
+  }
+}
+
+/* ------------------------------ 草稿生成（题库制 P3/P4 共用） ------------------------------ */
+
+export type DraftQuestion = QuestionInput & { confidence: number }
+
+export type DraftGenResult = {
+  /** 校验通过、与题库/批次不重复的候选题（未落库） */
+  drafts: DraftQuestion[]
+  /** 被淘汰的题与原因 */
+  rejected: { stem: string; ok: false; reason: string }[]
+}
+
+/**
+ * 为单个知识点生成题目草稿（不写库）：
+ * AI 调用 → 结构解析 → 题库查重（按 bankId 或 kpId）+ 批次去重 → 结构校验
+ */
+export async function generateDraftsForKp(
+  env: Env,
+  p: Omit<AiGenParams, 'kpId'> & { kpId?: number; bankId?: number },
+): Promise<DraftGenResult> {
   const provider = await resolveProvider(env, 'question-gen')
   const result = await callChat(env, provider, buildMessages(p), {
     scene: 'question-gen',
@@ -117,65 +173,56 @@ export async function generateQuestions(env: Env, p: AiGenParams): Promise<AiGen
   })
 
   const candidates = parseAiQuestions(result.content).slice(0, p.count)
-  const items: AiGenItemResult[] = []
-  const now = new Date().toISOString()
+  const drafts: DraftQuestion[] = []
+  const rejected: DraftGenResult['rejected'] = []
 
-  // 查重：库内 + 同批次 + 外部回避集
+  // 查重：题库内 + 同批次 + 外部回避集
   const hashes = candidates.filter((q) => q.stem.trim()).map((q) => stemHash(q.stem))
-  const dupMap = await findDuplicates(env, p.kpId, hashes)
+  const dupIds = new Set<string>()
+  if (hashes.length) {
+    if (p.bankId) {
+      // 题库维度查重
+      for (let i = 0; i < hashes.length; i += 50) {
+        const chunk = [...new Set(hashes)].slice(i, i + 50)
+        if (!chunk.length) continue
+        const marks = Array.from({ length: chunk.length }, () => '?').join(',')
+        const { results } = await env.DB.prepare(
+          `SELECT stem_hash FROM questions WHERE bank_id = ? AND stem_hash IN (${marks})`,
+        )
+          .bind(p.bankId, ...chunk)
+          .all<{ stem_hash: string }>()
+        for (const r of results ?? []) dupIds.add(r.stem_hash)
+      }
+    } else if (p.kpId) {
+      const dupMap = await findDuplicates(env, p.kpId, hashes)
+      for (const id of dupMap.keys()) dupIds.add(id)
+    }
+  }
   const batchSeen = new Set<string>(p.avoidHashes ?? [])
 
   for (const q of candidates) {
     const stem = q.stem.trim()
     if (!stem) {
-      items.push({ stem: '', ok: false, reason: '题干为空' })
+      rejected.push({ stem: '', ok: false, reason: '题干为空' })
       continue
     }
     const hash = stemHash(stem)
-    if (dupMap.has(hash)) {
-      items.push({ stem, ok: false, reason: '与题库已有题目重复，已丢弃' })
+    if (dupIds.has(hash)) {
+      rejected.push({ stem, ok: false, reason: '与题库已有题目重复，已丢弃' })
       continue
     }
     if (batchSeen.has(hash)) {
-      items.push({ stem, ok: false, reason: '与本批次其他题目重复，已丢弃' })
+      rejected.push({ stem, ok: false, reason: '与本批次其他题目重复，已丢弃' })
       continue
     }
-
     const v = validateQuestion(q)
     if (!v.ok) {
-      items.push({ stem, ok: false, reason: v.reason })
+      rejected.push({ stem, ok: false, reason: v.reason })
       continue
     }
-
-    const confidence = Number.isFinite(q.confidence) ? q.confidence! : 0.5
-    const flagged = confidence < 0.7
-    const res = await env.DB.prepare(
-      `INSERT INTO questions (kp_id, type, stem, stem_hash, options_json, answer, analysis, difficulty, source, use_count, quality_flag, confidence, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ai', 0, ?, ?, ?)`,
-    )
-      .bind(
-        p.kpId,
-        q.type,
-        stem,
-        hash,
-        JSON.stringify(q.options ?? []),
-        (q.answer ?? '').trim(),
-        (q.analysis ?? '').trim(),
-        Math.min(3, Math.max(1, Math.round(q.difficulty))),
-        flagged ? 'review' : null,
-        confidence,
-        now,
-      )
-      .run()
-
     batchSeen.add(hash)
-    items.push({ stem, ok: true, id: res.meta.last_row_id, confidence, flagged })
+    drafts.push({ ...q, stem, confidence: Number.isFinite(q.confidence) ? q.confidence! : 0.5 })
   }
 
-  return {
-    requested: p.count,
-    generated: items.filter((i) => i.ok).length,
-    rejected: items.filter((i) => !i.ok).length,
-    items,
-  }
+  return { drafts, rejected }
 }

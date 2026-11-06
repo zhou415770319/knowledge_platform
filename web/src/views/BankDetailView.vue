@@ -164,12 +164,83 @@
       </template>
     </el-dialog>
 
-    <!-- 从知识点生成（P3） -->
-    <el-dialog v-model="genDlg" title="从知识点生成题目" width="520px">
-      <el-alert type="warning" :closable="false" class="mb">
-        AI 生成的题目先进入草稿，确认无误后才会加入题库。
+    <!-- 从知识点生成（P3）：选题点 → AI 草稿 → 校对入库 -->
+    <el-dialog v-model="genDlg" title="从知识点生成题目" width="620px" @open="genKps = []">
+      <el-alert type="info" :closable="false" class="mb">
+        选择知识点后 AI 生成<b>草稿</b>，校对确认后才会加入题库；低置信度题目会标黄提示。
       </el-alert>
-      <p>该功能即将开放，用于选择知识点 + 数量 + 难度批量生成题目。</p>
+      <el-form label-width="80px">
+        <el-form-item label="知识点" required>
+          <div class="tree-box">
+            <KnowledgeTree :subject-code="bank?.subjectCode" multiple @check="(ns) => (genKps = ns)" />
+          </div>
+          <div class="form-tip">已选 {{ genKps.length }} 个知识点（最多 10 个）</div>
+        </el-form-item>
+        <el-form-item label="生成数量">
+          <el-input-number v-model="genForm.count" :min="1" :max="20" />
+        </el-form-item>
+        <el-form-item label="难度">
+          <el-radio-group v-model="genForm.difficulty">
+            <el-radio-button :value="1">易</el-radio-button>
+            <el-radio-button :value="2">中</el-radio-button>
+            <el-radio-button :value="3">难</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="genDlg = false">取消</el-button>
+        <el-button type="primary" :loading="generating" @click="generateDraft">
+          {{ generating ? '生成中（约 10-30 秒）…' : '生成草稿' }}
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 草稿校对 -->
+    <el-dialog v-model="draftDlg" title="草稿校对（确认后入库）" width="760px" top="4vh">
+      <el-alert v-if="draftRejected.length" type="warning" :closable="false" class="mb">
+        另有 {{ draftRejected.length }} 题被自动淘汰（重复/校验失败）：{{ draftRejected.slice(0, 3).map((r) => r.reason).join('；') }}
+      </el-alert>
+      <div class="draft-list">
+        <el-card v-for="(d, i) in drafts" :key="i" shadow="never" class="draft-card" :class="{ dim: !d.include }">
+          <div class="draft-head">
+            <el-checkbox v-model="d.include">入库</el-checkbox>
+            <el-tag size="small">{{ d.kpName }}</el-tag>
+            <el-tag size="small" :type="typeTag(d.type)">{{ typeText(d.type) }}</el-tag>
+            <el-tag v-if="d.flagged" size="small" type="warning">低置信 {{ d.confidence }}</el-tag>
+            <span v-else class="conf">置信 {{ d.confidence }}</span>
+            <el-button size="small" text type="danger" class="draft-del" @click="drafts.splice(i, 1)">移除</el-button>
+          </div>
+          <el-input v-model="d.stem" type="textarea" :rows="2" class="mt" maxlength="500" />
+          <div v-if="d.type === 'single' || d.type === 'multi'" class="mt">
+            <div v-for="(o, oi) in d.options" :key="oi" class="opt-row">
+              <span class="opt-key">{{ o.key }}</span>
+              <el-input v-model="o.text" maxlength="200" />
+            </div>
+            <el-select v-model="d.answer" multiple :placeholder="d.type === 'multi' ? '正确答案（可多选）' : '正确答案'" class="mt" style="width: 260px">
+              <el-option v-for="o in d.options" :key="o.key" :label="o.key" :value="o.key" />
+            </el-select>
+          </div>
+          <el-select v-else-if="d.type === 'judge'" v-model="d.answer" class="mt" style="width: 160px">
+            <el-option label="正确" value="true" /><el-option label="错误" value="false" />
+          </el-select>
+          <el-input v-else v-model="d.answer" class="mt" placeholder="答案" maxlength="200" />
+          <el-input v-model="d.analysis" type="textarea" :rows="2" class="mt" placeholder="解析（必填）" maxlength="500" />
+          <div class="mt diff-row">
+            难度：
+            <el-radio-group v-model="d.difficulty" size="small">
+              <el-radio-button :value="1">易</el-radio-button>
+              <el-radio-button :value="2">中</el-radio-button>
+              <el-radio-button :value="3">难</el-radio-button>
+            </el-radio-group>
+          </div>
+        </el-card>
+      </div>
+      <template #footer>
+        <el-button @click="draftDlg = false">取消</el-button>
+        <el-button type="primary" :loading="busy" :disabled="!drafts.some((d) => d.include)" @click="confirmDraft">
+          确认入库（{{ drafts.filter((d) => d.include).length }} 题）
+        </el-button>
+      </template>
     </el-dialog>
 
     <!-- 拍照/PDF 导入（P4） -->
@@ -188,6 +259,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, ApiError } from '../lib/api'
 import { useDictStore } from '../stores/dict'
+import KnowledgeTree from '../components/KnowledgeTree.vue'
 
 type KpDist = { kpId: number; kpName: string; count: number }
 type Bank = {
@@ -223,6 +295,26 @@ const qf = ref({ type: 'single', stem: '', options: [{ key: 'A', text: '' }, { k
 const answerKeys = ref<string[]>([])
 const genDlg = ref(false)
 const uploadDlg = ref(false)
+const genKps = ref<{ id: number; name: string }[]>([])
+const genForm = ref({ count: 5, difficulty: 2 })
+const generating = ref(false)
+const draftDlg = ref(false)
+const drafts = ref<DraftItem[]>([])
+const draftRejected = ref<{ stem: string; reason: string }[]>([])
+
+type DraftItem = {
+  include: boolean
+  kpId: number | null
+  kpName: string
+  type: string
+  stem: string
+  options: { key: string; text: string }[]
+  answer: string | string[]
+  analysis: string
+  difficulty: number
+  confidence: number
+  flagged: boolean
+}
 
 const threshold = computed(() => bank.value?.masteryThreshold ?? 0)
 
@@ -365,6 +457,68 @@ async function removeQ(row: Q) {
 
 function openGenDlg() { genDlg.value = true }
 
+async function generateDraft() {
+  if (!genKps.value.length) return ElMessage.warning('请先勾选知识点')
+  if (genKps.value.length > 10) return ElMessage.warning('单次最多选择 10 个知识点')
+  generating.value = true
+  try {
+    const r = await api.post<{ drafts: DraftItem[]; rejected: { stem: string; reason: string }[] }>(
+      `/api/banks/${bankId.value}/generate-draft`,
+      { kpIds: genKps.value.map((k) => k.id), count: genForm.value.count, difficulty: genForm.value.difficulty },
+    )
+    if (!r.drafts.length) {
+      ElMessage.warning('没有生成可用草稿：' + (r.rejected[0]?.reason ?? 'AI 未返回有效题目'))
+      return
+    }
+    drafts.value = r.drafts.map((d) => ({
+      ...d,
+      include: true,
+      options: (d.options ?? []).map((o) => ({ ...o })),
+      answer: d.type === 'multi' ? String(d.answer).split(',').filter(Boolean) : String(d.answer ?? ''),
+    })) as DraftItem[]
+    draftRejected.value = r.rejected
+    genDlg.value = false
+    draftDlg.value = true
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '生成失败')
+  } finally {
+    generating.value = false
+  }
+}
+
+async function confirmDraft() {
+  const picked = drafts.value.filter((d) => d.include)
+  for (const d of picked) {
+    if (!d.stem.trim() || !d.analysis.trim()) return ElMessage.warning('存在题干或解析为空的草稿，请补全或移除')
+    const ans = Array.isArray(d.answer) ? d.answer.join(',') : d.answer
+    if (!String(ans).trim()) return ElMessage.warning('存在未设置答案的草稿')
+    if ((d.type === 'single' || d.type === 'multi') && (d.options ?? []).some((o) => !o.text.trim())) {
+      return ElMessage.warning('存在空选项的草稿')
+    }
+  }
+  busy.value = true
+  try {
+    const items = picked.map((d) => ({
+      kpId: d.kpId,
+      type: d.type,
+      stem: d.stem,
+      options: d.options,
+      answer: Array.isArray(d.answer) ? d.answer.join(',') : d.answer,
+      analysis: d.analysis,
+      difficulty: d.difficulty,
+      confidence: d.confidence,
+    }))
+    const r = await api.post<{ inserted: number }>(`/api/banks/${bankId.value}/confirm-draft`, { items })
+    ElMessage.success(`已入库 ${r.inserted} 题`)
+    draftDlg.value = false
+    await Promise.all([loadQuestions(), loadBank()])
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '入库失败')
+  } finally {
+    busy.value = false
+  }
+}
+
 function subjectLabel(code: string): string {
   return dict.subjects.find((s) => s.code === code)?.label ?? code
 }
@@ -392,6 +546,15 @@ watch(bankId, () => { if (route.path.startsWith('/banks/')) { loadBank(); reload
 .mastery-zero { color: var(--el-text-color-placeholder); }
 .opt-row { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; width: 100%; }
 .opt-key { width: 20px; font-weight: 600; }
+.tree-box { width: 100%; max-height: 260px; overflow: auto; border: 1px solid var(--el-border-color-lighter); border-radius: 6px; padding: 6px; }
+.form-tip { font-size: 12px; color: var(--el-text-color-secondary); margin-top: 4px; }
+.draft-list { max-height: 62vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.draft-card.dim { opacity: 0.5; }
+.draft-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.draft-del { margin-left: auto; }
+.conf { font-size: 12px; color: var(--el-text-color-secondary); }
+.mt { margin-top: 8px; }
+.diff-row { font-size: 13px; color: var(--el-text-color-regular); display: flex; align-items: center; gap: 8px; }
 .pager { display: flex; justify-content: flex-end; margin-top: 12px; }
 .mb { margin-bottom: 12px; }
 </style>

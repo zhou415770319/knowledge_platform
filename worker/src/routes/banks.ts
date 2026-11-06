@@ -20,6 +20,7 @@ import { ok } from '../lib/response'
 import { AppError } from '../lib/errors'
 import { stemHash } from '../lib/hash'
 import { validateQuestion, QUESTION_TYPES } from '../lib/question-validate'
+import { generateDraftsForKp, type DraftQuestion } from '../services/ai-question'
 
 export const banksRoute = new Hono<AppEnv>()
 
@@ -458,4 +459,111 @@ banksRoute.patch('/:id/questions/:qid/archive', async (c) => {
     .bind(archived, archived ? nowIso() : null, qid, id)
     .run()
   return ok(c, { id: qid, archived: !!archived }, archived ? '已归档（新游戏不再抽到）' : '已恢复')
+})
+
+/* ------------------------------ 从知识点生成草稿（P3） ------------------------------ */
+
+/**
+ * POST /api/banks/:id/generate-draft
+ * body: { kpIds: number[], count, difficulty }
+ * 按知识点逐个调 AI 生成"草稿"（不落库），返回候选 + 淘汰原因，前端校对后确认入库。
+ */
+banksRoute.post('/:id/generate-draft', async (c) => {
+  const id = Number(c.req.param('id'))
+  const bank = await loadBank(c.env, id)
+  const body = (await c.req.json().catch(() => ({}))) as { kpIds?: number[]; count?: number; difficulty?: number }
+
+  const kpIds = [...new Set((body.kpIds ?? []).map(Number).filter((n) => Number.isFinite(n)))]
+  if (!kpIds.length) throw new AppError('VALIDATION_ERROR', '请先选择知识点')
+  if (kpIds.length > 10) throw new AppError('VALIDATION_ERROR', '单次最多选择 10 个知识点')
+  const count = Math.min(20, Math.max(1, Number(body.count || 5)))
+  const difficulty = Math.min(3, Math.max(1, Number(body.difficulty || 2)))
+
+  const cnt = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM questions WHERE bank_id = ?`).bind(id).first<{ n: number }>()
+  const remaining = bank.bank_cap - (cnt?.n ?? 0)
+  if (remaining <= 0) throw new AppError('VALIDATION_ERROR', `题库已达上限 ${bank.bank_cap} 题`)
+
+  const perKp = Math.min(10, Math.max(1, Math.ceil(Math.min(count, remaining) / kpIds.length)))
+  const batchSeen: string[] = []
+  const drafts: (DraftQuestion & { kpId: number; kpName: string })[] = []
+  const rejected: { stem: string; reason: string; kpName: string }[] = []
+
+  for (const kpId of kpIds) {
+    const kp = await c.env.DB.prepare(`SELECT id, name, subject, grade, summary FROM knowledge_points WHERE id = ?`)
+      .bind(kpId)
+      .first<{ id: number; name: string; subject: string; grade: string; summary: string }>()
+    if (!kp) {
+      rejected.push({ stem: '', reason: `知识点 #${kpId} 不存在`, kpName: `#${kpId}` })
+      continue
+    }
+    try {
+      const r = await generateDraftsForKp(c.env, {
+        bankId: id,
+        subject: kp.subject,
+        grade: kp.grade,
+        kpName: kp.name,
+        kpSummary: kp.summary ?? '',
+        difficulty,
+        count: Math.min(perKp, remaining - drafts.length),
+        avoidHashes: batchSeen,
+      })
+      for (const d of r.drafts) {
+        batchSeen.push(stemHash(d.stem))
+        drafts.push({ ...d, kpId: kp.id, kpName: kp.name })
+        if (drafts.length >= Math.min(count, remaining)) break
+      }
+      for (const rj of r.rejected) rejected.push({ ...rj, kpName: kp.name })
+    } catch (e) {
+      rejected.push({ stem: '', reason: e instanceof Error ? e.message : 'AI 调用失败', kpName: kp.name })
+    }
+    if (drafts.length >= Math.min(count, remaining)) break
+  }
+
+  return ok(c, {
+    drafts: drafts.map((d) => ({
+      kpId: d.kpId, kpName: d.kpName, type: d.type, stem: d.stem, options: d.options,
+      answer: d.answer, analysis: d.analysis, difficulty: Math.min(3, Math.max(1, Math.round(d.difficulty))),
+      confidence: Math.round(d.confidence * 100) / 100, flagged: d.confidence < 0.7,
+    })),
+    rejected,
+    requested: count,
+  })
+})
+
+/**
+ * POST /api/banks/:id/confirm-draft
+ * body: { items: [{kpId?, type, stem, options, answer, analysis, difficulty}] }
+ * 校对后的草稿入库（source=ai，confidence<0.7 打 quality_flag=review）
+ */
+banksRoute.post('/:id/confirm-draft', async (c) => {
+  const id = Number(c.req.param('id'))
+  const bank = await loadBank(c.env, id)
+  const body = (await c.req.json().catch(() => ({}))) as {
+    items?: (QuestionBody & { confidence?: number })[]
+  }
+  const items = body.items ?? []
+  if (!items.length) throw new AppError('VALIDATION_ERROR', '没有要入库的草稿')
+
+  const cnt = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM questions WHERE bank_id = ?`).bind(id).first<{ n: number }>()
+  let inserted = 0
+  const now = nowIso()
+
+  for (const item of items) {
+    if (inserted + (cnt?.n ?? 0) >= bank.bank_cap) break
+    const q = await normalizeAndValidate(item)
+    const kpId = await assertKpExists(c.env, item.kpId ? Number(item.kpId) : null)
+    const hash = stemHash(q.stem)
+    if (await dupInBank(c.env, id, hash)) continue // 批次内或与库内重复：跳过
+    const confidence = Math.min(1, Math.max(0, Number(item.confidence ?? 1)))
+    await c.env.DB.prepare(
+      `INSERT INTO questions (bank_id, kp_id, type, stem, stem_hash, options_json, answer, analysis, difficulty, source, use_count, quality_flag, confidence, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ai', 0, ?, ?, ?)`,
+    )
+      .bind(id, kpId, q.type, q.stem.trim(), hash, JSON.stringify(q.options), q.answer.trim(), q.analysis.trim(), q.difficulty,
+        confidence < 0.7 ? 'review' : null, confidence, now)
+      .run()
+    inserted++
+  }
+
+  return ok(c, { inserted, skipped: items.length - inserted }, `已入库 ${inserted} 题`)
 })
