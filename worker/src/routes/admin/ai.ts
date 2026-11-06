@@ -10,6 +10,8 @@ import {
   loadSceneMap,
   logProbe,
   probeProvider,
+  probeVision,
+  resolveProvider,
   type ProbeStatus,
 } from '../../lib/ai'
 
@@ -284,6 +286,44 @@ function statusText(s: ProbeStatus): string {
       return '响应格式不符'
   }
 }
+
+/** 识图能力测试：向指定（或默认）供应商发送测试图，验证多模态输入 */
+adminAiRoute.post('/vision-test', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { providerId?: number }
+  const { VISION_TEST_IMAGE_BASE64 } = await import('../../lib/vision-test-image')
+
+  let cfg: { baseUrl: string; model: string; apiKey: string } | null = null
+  let providerId: number | null = null
+
+  if (body.providerId) {
+    providerId = Number(body.providerId)
+    const row = await c.env.DB.prepare(`SELECT * FROM ai_providers WHERE id = ?`).bind(providerId).first<ProviderRow>()
+    if (!row) throw new AppError('NOT_FOUND', 'AI 配置不存在')
+    let apiKey = ''
+    try {
+      apiKey = await decryptText(row.api_key_enc, c.env.APP_SECRET)
+    } catch {
+      return ok(c, { ok: false, latencyMs: 0, message: '密钥无法解密，请重新保存后再测试' })
+    }
+    cfg = { baseUrl: row.base_url, model: row.model, apiKey }
+  } else {
+    const provider = await resolveProvider(c.env)
+    providerId = provider.id
+    const { decryptText: dec } = await import('../../lib/crypto')
+    cfg = { baseUrl: provider.baseUrl, model: provider.model, apiKey: await dec(provider.apiKeyEnc, c.env.APP_SECRET) }
+  }
+
+  const result = await probeVision(cfg, `data:image/png;base64,${VISION_TEST_IMAGE_BASE64}`)
+  await c.env.DB.prepare(
+    `INSERT INTO ai_call_logs (provider_id, scene, prompt_tokens, completion_tokens, duration_ms, ok, error, created_at)
+     VALUES (?, 'vision-test', NULL, NULL, ?, ?, ?, ?)`,
+  )
+    .bind(providerId, result.latencyMs, result.ok ? 1 : 0, result.ok ? null : result.message, new Date().toISOString())
+    .run()
+    .catch(() => {})
+
+  return ok(c, result)
+})
 
 /* ---------------------------- 场景绑定 ---------------------------- */
 

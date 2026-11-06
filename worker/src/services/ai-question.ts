@@ -69,7 +69,7 @@ ${p.kpSummary ? `知识点摘要：\n${p.kpSummary.slice(0, 600)}\n` : ''}
   ]
 }
 
-function parseAiQuestions(content: string): QuestionInput[] {
+export function parseAiQuestions(content: string): (QuestionInput & { topic?: string })[] {
   const raw = content.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '')
   let parsed: unknown
   try {
@@ -104,6 +104,7 @@ function parseAiQuestions(content: string): QuestionInput[] {
       analysis: String(o.analysis ?? o.explanation ?? ''),
       difficulty: Number(o.difficulty ?? 2),
       confidence: Number(o.confidence ?? 0.5),
+      topic: typeof o.topic === 'string' ? o.topic.slice(0, 40) : undefined,
     }
   })
 }
@@ -148,7 +149,7 @@ export async function generateQuestions(env: Env, p: AiGenParams): Promise<AiGen
 
 /* ------------------------------ 草稿生成（题库制 P3/P4 共用） ------------------------------ */
 
-export type DraftQuestion = QuestionInput & { confidence: number }
+export type DraftQuestion = QuestionInput & { confidence: number; topic?: string }
 
 export type DraftGenResult = {
   /** 校验通过、与题库/批次不重复的候选题（未落库） */
@@ -173,15 +174,27 @@ export async function generateDraftsForKp(
   })
 
   const candidates = parseAiQuestions(result.content).slice(0, p.count)
+  return postProcessCandidates(env, p.bankId, p.kpId, candidates, p.avoidHashes ?? [])
+}
+
+/**
+ * 候选题后处理（生成/识别共用）：
+ * 题库内查重（bankId 优先，否则 kpId）→ 批次去重 → 结构校验 → 附 confidence
+ */
+export async function postProcessCandidates(
+  env: Env,
+  bankId: number | undefined,
+  kpId: number | undefined,
+  candidates: QuestionInput[],
+  avoidHashes: string[] = [],
+): Promise<DraftGenResult> {
   const drafts: DraftQuestion[] = []
   const rejected: DraftGenResult['rejected'] = []
 
-  // 查重：题库内 + 同批次 + 外部回避集
   const hashes = candidates.filter((q) => q.stem.trim()).map((q) => stemHash(q.stem))
   const dupIds = new Set<string>()
   if (hashes.length) {
-    if (p.bankId) {
-      // 题库维度查重
+    if (bankId) {
       for (let i = 0; i < hashes.length; i += 50) {
         const chunk = [...new Set(hashes)].slice(i, i + 50)
         if (!chunk.length) continue
@@ -189,16 +202,16 @@ export async function generateDraftsForKp(
         const { results } = await env.DB.prepare(
           `SELECT stem_hash FROM questions WHERE bank_id = ? AND stem_hash IN (${marks})`,
         )
-          .bind(p.bankId, ...chunk)
+          .bind(bankId, ...chunk)
           .all<{ stem_hash: string }>()
         for (const r of results ?? []) dupIds.add(r.stem_hash)
       }
-    } else if (p.kpId) {
-      const dupMap = await findDuplicates(env, p.kpId, hashes)
+    } else if (kpId) {
+      const dupMap = await findDuplicates(env, kpId, hashes)
       for (const id of dupMap.keys()) dupIds.add(id)
     }
   }
-  const batchSeen = new Set<string>(p.avoidHashes ?? [])
+  const batchSeen = new Set<string>(avoidHashes)
 
   for (const q of candidates) {
     const stem = q.stem.trim()

@@ -17,12 +17,17 @@ export const AI_SCENES = [
   { key: 'kp-extract', label: '知识点提炼', desc: '教材文本 → 结构化知识点' },
   { key: 'review', label: '错题复习生成', desc: '按薄弱知识点重新生成复习内容' },
   { key: 'validate', label: '题目校验', desc: 'AI 产物结构与学科正确性复核' },
+  { key: 'ocr-extract', label: '试卷识别', desc: '拍照/PDF 识别题目（需多模态模型）' },
 ] as const
 
 export type AiSceneKey = (typeof AI_SCENES)[number]['key']
 
+/** 多模态消息内容块（OpenAI 兼容格式） */
+export type ContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } }
 
-export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
+export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string | ContentPart[] }
 
 export type ChatResult = {
   content: string
@@ -270,4 +275,70 @@ export async function logProbe(env: Env, providerId: number | null, result: Prob
     .bind(providerId, result.latencyMs, result.ok ? 1 : 0, result.ok ? null : `${result.status}: ${result.message}`, new Date().toISOString())
     .run()
     .catch(() => {})
+}
+
+/* ------------------------------------------------------------------ *
+ * 识图能力测试：向模型发一张纯色图片，验证多模态输入是否可用
+ * ------------------------------------------------------------------ */
+
+export type VisionProbeResult = {
+  ok: boolean
+  latencyMs: number
+  reply?: string
+  message: string
+}
+
+/** 发送内置红方块图，期望模型回答 red/红色 */
+export async function probeVision(
+  cfg: { baseUrl: string; model: string; apiKey: string },
+  imageDataUrl: string,
+  timeoutMs = PROBE_TIMEOUT_MS,
+): Promise<VisionProbeResult> {
+  const started = Date.now()
+  const base = (cfg.baseUrl || '').trim().replace(/\/+$/, '')
+  if (!base) return { ok: false, latencyMs: 0, message: 'API 地址为空' }
+
+  let res: Response
+  try {
+    res = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${cfg.apiKey}` },
+      body: JSON.stringify({
+        model: cfg.model,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: '这张图片的主色调是什么颜色？只回答一个英文颜色单词，例如 blue。' },
+              { type: 'image_url', image_url: { url: imageDataUrl } },
+            ],
+          },
+        ],
+        max_tokens: 16,
+        temperature: 0,
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+  } catch (e) {
+    const err = e as Error
+    const latencyMs = Date.now() - started
+    const timeout = err.name === 'TimeoutError' || err.name === 'AbortError'
+    return { ok: false, latencyMs, message: timeout ? `请求超时（>${Math.round(timeoutMs / 1000)}s）` : `网络不可达：${err.message}` }
+  }
+
+  const latencyMs = Date.now() - started
+  if (!res.ok) {
+    const body = await res.text().catch(() => '')
+    if (res.status === 400 && /image|multimodal|content|not support/i.test(body)) {
+      return { ok: false, latencyMs, message: '模型不支持图片输入（400：请更换为多模态模型，如 qwen-vl-max / gpt-4o）' }
+    }
+    return { ok: false, latencyMs, message: `服务返回 ${res.status}：${body.slice(0, 160)}` }
+  }
+
+  const json = (await res.json().catch(() => null)) as { choices?: { message?: { content?: string | ContentPart[] } }[] } | null
+  const raw = json?.choices?.[0]?.message?.content
+  const reply = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.map((p) => ('text' in p ? p.text : '')).join('') : ''
+  if (!json?.choices) return { ok: false, latencyMs, message: '响应不是 OpenAI 兼容格式' }
+  if (/red|红/i.test(reply)) return { ok: true, latencyMs, reply: reply.trim().slice(0, 40), message: '识图能力正常' }
+  return { ok: false, latencyMs, reply: reply.trim().slice(0, 40), message: '模型有响应但未正确识别测试图，多模态能力存疑' }
 }

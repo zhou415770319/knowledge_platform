@@ -21,6 +21,7 @@ import { AppError } from '../lib/errors'
 import { stemHash } from '../lib/hash'
 import { validateQuestion, QUESTION_TYPES } from '../lib/question-validate'
 import { generateDraftsForKp, type DraftQuestion } from '../services/ai-question'
+import { extractQuestionsFromImages, OCR_MAX_IMAGES, OCR_MAX_IMAGE_BYTES } from '../services/ocr-question'
 
 export const banksRoute = new Hono<AppEnv>()
 
@@ -531,15 +532,49 @@ banksRoute.post('/:id/generate-draft', async (c) => {
 })
 
 /**
+ * POST /api/banks/:id/ocr-draft
+ * body: { images: string[] }  — data URL 数组（拍照或 PDF 转图）
+ * 多模态 AI 识别试卷题目 → 草稿（不落库），前端校对后 confirm-draft 入库。
+ * 图片直传 AI，不落 R2、不持久化。
+ */
+banksRoute.post('/:id/ocr-draft', async (c) => {
+  const id = Number(c.req.param('id'))
+  const bank = await loadBank(c.env, id)
+  const body = (await c.req.json().catch(() => ({}))) as { images?: string[] }
+
+  const images = (body.images ?? []).filter((s) => /^data:image\/(png|jpe?g|webp);base64,/.test(s))
+  if (!images.length) throw new AppError('VALIDATION_ERROR', '请先上传试卷照片或 PDF')
+  if (images.length > OCR_MAX_IMAGES) throw new AppError('VALIDATION_ERROR', `一次最多 ${OCR_MAX_IMAGES} 张图片，请分批识别`)
+  for (const img of images) {
+    if (img.length > OCR_MAX_IMAGE_BYTES) throw new AppError('VALIDATION_ERROR', '单张图片过大（>3MB），请压缩后再试')
+  }
+
+  const cnt = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM questions WHERE bank_id = ?`).bind(id).first<{ n: number }>()
+  if ((cnt?.n ?? 0) >= bank.bank_cap) throw new AppError('VALIDATION_ERROR', `题库已达上限 ${bank.bank_cap} 题`)
+
+  const r = await extractQuestionsFromImages(c.env, images, { bankId: id, subject: bank.subject_code, grade: bank.grade_code || undefined })
+  return ok(c, {
+    drafts: r.drafts.map((d) => ({
+      kpId: null, kpName: d.topic || '未归类', type: d.type, stem: d.stem, options: d.options,
+      answer: d.answer, analysis: d.analysis,
+      difficulty: Math.min(3, Math.max(1, Math.round(d.difficulty))),
+      confidence: Math.round(d.confidence * 100) / 100, flagged: d.confidence < 0.7, topic: d.topic,
+    })),
+    rejected: r.rejected,
+    rawCount: r.rawCount,
+  })
+})
+
+/**
  * POST /api/banks/:id/confirm-draft
- * body: { items: [{kpId?, type, stem, options, answer, analysis, difficulty}] }
- * 校对后的草稿入库（source=ai，confidence<0.7 打 quality_flag=review）
+ * body: { items: [{kpId?, type, stem, options, answer, analysis, difficulty, confidence?, source?}] }
+ * 校对后的草稿入库（source 默认 ai；拍照/PDF 识别为 ocr；confidence<0.7 打 quality_flag=review）
  */
 banksRoute.post('/:id/confirm-draft', async (c) => {
   const id = Number(c.req.param('id'))
   const bank = await loadBank(c.env, id)
   const body = (await c.req.json().catch(() => ({}))) as {
-    items?: (QuestionBody & { confidence?: number })[]
+    items?: (QuestionBody & { confidence?: number; source?: string })[]
   }
   const items = body.items ?? []
   if (!items.length) throw new AppError('VALIDATION_ERROR', '没有要入库的草稿')
@@ -555,12 +590,13 @@ banksRoute.post('/:id/confirm-draft', async (c) => {
     const hash = stemHash(q.stem)
     if (await dupInBank(c.env, id, hash)) continue // 批次内或与库内重复：跳过
     const confidence = Math.min(1, Math.max(0, Number(item.confidence ?? 1)))
+    const source = item.source === 'ocr' ? 'ocr' : 'ai'
     await c.env.DB.prepare(
       `INSERT INTO questions (bank_id, kp_id, type, stem, stem_hash, options_json, answer, analysis, difficulty, source, use_count, quality_flag, confidence, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ai', 0, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
     )
       .bind(id, kpId, q.type, q.stem.trim(), hash, JSON.stringify(q.options), q.answer.trim(), q.analysis.trim(), q.difficulty,
-        confidence < 0.7 ? 'review' : null, confidence, now)
+        source, confidence < 0.7 ? 'review' : null, confidence, now)
       .run()
     inserted++
   }

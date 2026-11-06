@@ -208,6 +208,9 @@
             <el-tag size="small" :type="typeTag(d.type)">{{ typeText(d.type) }}</el-tag>
             <el-tag v-if="d.flagged" size="small" type="warning">低置信 {{ d.confidence }}</el-tag>
             <span v-else class="conf">置信 {{ d.confidence }}</span>
+            <el-select v-model="d.kpId" placeholder="知识点归类（可选）" clearable filterable size="small" style="width: 190px">
+              <el-option v-for="k in kpOptions" :key="k.id" :label="k.name" :value="k.id" />
+            </el-select>
             <el-button size="small" text type="danger" class="draft-del" @click="drafts.splice(i, 1)">移除</el-button>
           </div>
           <el-input v-model="d.stem" type="textarea" :rows="2" class="mt" maxlength="500" />
@@ -243,12 +246,38 @@
       </template>
     </el-dialog>
 
-    <!-- 拍照/PDF 导入（P4） -->
-    <el-dialog v-model="uploadDlg" title="拍照 / PDF 试卷导入" width="520px">
-      <el-alert type="warning" :closable="false" class="mb">
-        识别结果需要人工逐题校对后才会加入题库；需要 AI 配置支持多模态模型。
+    <!-- 拍照/PDF 导入（P4）：图片直传 AI 识别，不落存储 -->
+    <el-dialog v-model="uploadDlg" title="拍照 / PDF 试卷导入" width="640px" top="4vh" @close="pages = []">
+      <el-alert type="info" :closable="false" class="mb">
+        上传试卷照片或 PDF（≤{{ maxPages }} 张），AI 识别为题目<b>草稿</b>，校对确认后才加入题库。
+        需要 AI 配置为<b>多模态模型</b>（可在「AI 服务配置」页点"识图"测试）。
       </el-alert>
-      <p>该功能即将开放，用于上传试卷照片或 PDF 自动识别题目。</p>
+
+      <el-upload
+        drag
+        multiple
+        :show-file-list="false"
+        accept="image/png,image/jpeg,image/webp,.pdf"
+        :before-upload="handleUpload"
+      >
+        <el-icon :size="36" class="upload-icon"><UploadFilled /></el-icon>
+        <div class="upload-text">拖拽或点击上传：图片（png/jpg/webp）或 PDF（≤10 页）</div>
+      </el-upload>
+
+      <div v-if="pages.length" class="page-list">
+        <div v-for="(p, i) in pages" :key="i" class="page-item">
+          <img :src="p" class="page-thumb" />
+          <el-button size="small" text type="danger" @click="pages.splice(i, 1)">移除</el-button>
+        </div>
+      </div>
+      <div class="form-tip">已添加 {{ pages.length }}/{{ maxPages }} 张，识别不占用任何存储空间</div>
+
+      <template #footer>
+        <el-button @click="uploadDlg = false">取消</el-button>
+        <el-button type="primary" :loading="ocrRunning" :disabled="!pages.length" @click="runOcr">
+          {{ ocrRunning ? '识别中（多页可能需要 1-2 分钟）…' : '开始识别' }}
+        </el-button>
+      </template>
     </el-dialog>
   </div>
 </template>
@@ -257,6 +286,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { UploadFilled } from '@element-plus/icons-vue'
 import { api, ApiError } from '../lib/api'
 import { useDictStore } from '../stores/dict'
 import KnowledgeTree from '../components/KnowledgeTree.vue'
@@ -301,6 +331,11 @@ const generating = ref(false)
 const draftDlg = ref(false)
 const drafts = ref<DraftItem[]>([])
 const draftRejected = ref<{ stem: string; reason: string }[]>([])
+const draftSource = ref<'ai' | 'ocr'>('ai')
+
+const pages = ref<string[]>([])
+const maxPages = 10
+const ocrRunning = ref(false)
 
 type DraftItem = {
   include: boolean
@@ -457,6 +492,104 @@ async function removeQ(row: Q) {
 
 function openGenDlg() { genDlg.value = true }
 
+/* ---------------------- 拍照/PDF 导入（P4） ---------------------- */
+
+/** 上传入口：图片压缩转 dataURL；PDF 用 pdf.js 逐页转图 */
+async function handleUpload(file: File) {
+  if (pages.value.length >= maxPages) {
+    ElMessage.warning(`一次最多 ${maxPages} 张，请分批识别`)
+    return false
+  }
+  try {
+    if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
+      await renderPdfToPages(file)
+    } else if (file.type.startsWith('image/')) {
+      const dataUrl = await compressImage(file)
+      pages.value.push(dataUrl)
+    } else {
+      ElMessage.warning('仅支持图片（png/jpg/webp）或 PDF')
+    }
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '文件处理失败')
+  }
+  return false // 阻止 el-upload 自动上传
+}
+
+/** 图片压缩：长边 ≤1600px，JPEG 0.85 */
+function compressImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const img = new Image()
+      img.onload = () => {
+        const scale = Math.min(1, 1600 / Math.max(img.width, img.height))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(img.width * scale)
+        canvas.height = Math.round(img.height * scale)
+        canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
+        resolve(canvas.toDataURL('image/jpeg', 0.85))
+      }
+      img.onerror = () => reject(new Error('图片读取失败'))
+      img.src = String(reader.result)
+    }
+    reader.onerror = () => reject(new Error('文件读取失败'))
+    reader.readAsDataURL(file)
+  })
+}
+
+/** PDF 逐页转 JPEG dataURL（最多 maxPages 页） */
+async function renderPdfToPages(file: File) {
+  const pdfjs = await import('pdfjs-dist')
+  const workerUrl = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default
+  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
+
+  const buf = await file.arrayBuffer()
+  const pdf = await pdfjs.getDocument({ data: buf }).promise
+  const total = Math.min(pdf.numPages, maxPages - pages.value.length)
+  if (pdf.numPages > maxPages) ElMessage.warning(`PDF 共 ${pdf.numPages} 页，仅取前 ${maxPages} 页`)
+  for (let i = 1; i <= total; i++) {
+    const page = await pdf.getPage(i)
+    const baseViewport = page.getViewport({ scale: 1 })
+    const scale = Math.min(2, 1600 / Math.max(baseViewport.width, baseViewport.height))
+    const viewport = page.getViewport({ scale })
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(viewport.width)
+    canvas.height = Math.round(viewport.height)
+    await page.render({ canvas, canvasContext: canvas.getContext('2d')!, viewport }).promise
+    pages.value.push(canvas.toDataURL('image/jpeg', 0.85))
+  }
+}
+
+async function runOcr() {
+  if (!pages.value.length) return
+  ocrRunning.value = true
+  try {
+    const r = await api.post<{
+      drafts: (DraftItem & { topic?: string })[]
+      rejected: { stem: string; reason: string }[]
+      rawCount: number
+    }>(`/api/banks/${bankId.value}/ocr-draft`, { images: pages.value })
+    if (!r.drafts.length) {
+      ElMessage.warning('没有识别出可用题目：' + (r.rejected[0]?.reason ?? '图片中可能没有完整题目'))
+      return
+    }
+    draftSource.value = 'ocr'
+    drafts.value = r.drafts.map((d) => ({
+      ...d,
+      include: true,
+      options: (d.options ?? []).map((o) => ({ ...o })),
+      answer: d.type === 'multi' ? String(d.answer).split(',').filter(Boolean) : String(d.answer ?? ''),
+    })) as DraftItem[]
+    draftRejected.value = r.rejected
+    uploadDlg.value = false
+    draftDlg.value = true
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '识别失败')
+  } finally {
+    ocrRunning.value = false
+  }
+}
+
 async function generateDraft() {
   if (!genKps.value.length) return ElMessage.warning('请先勾选知识点')
   if (genKps.value.length > 10) return ElMessage.warning('单次最多选择 10 个知识点')
@@ -470,6 +603,7 @@ async function generateDraft() {
       ElMessage.warning('没有生成可用草稿：' + (r.rejected[0]?.reason ?? 'AI 未返回有效题目'))
       return
     }
+    draftSource.value = 'ai'
     drafts.value = r.drafts.map((d) => ({
       ...d,
       include: true,
@@ -507,6 +641,7 @@ async function confirmDraft() {
       analysis: d.analysis,
       difficulty: d.difficulty,
       confidence: d.confidence,
+      source: draftSource.value,
     }))
     const r = await api.post<{ inserted: number }>(`/api/banks/${bankId.value}/confirm-draft`, { items })
     ElMessage.success(`已入库 ${r.inserted} 题`)
@@ -555,6 +690,11 @@ watch(bankId, () => { if (route.path.startsWith('/banks/')) { loadBank(); reload
 .conf { font-size: 12px; color: var(--el-text-color-secondary); }
 .mt { margin-top: 8px; }
 .diff-row { font-size: 13px; color: var(--el-text-color-regular); display: flex; align-items: center; gap: 8px; }
+.upload-icon { color: var(--el-color-primary); margin-bottom: 6px; }
+.upload-text { font-size: 13px; color: var(--el-text-color-secondary); }
+.page-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.page-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.page-thumb { width: 96px; height: 128px; object-fit: cover; border-radius: 6px; border: 1px solid var(--el-border-color); }
 .pager { display: flex; justify-content: flex-end; margin-top: 12px; }
 .mb { margin-bottom: 12px; }
 </style>

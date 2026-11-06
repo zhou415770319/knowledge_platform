@@ -36,9 +36,22 @@
             <span v-else class="muted">未测试</span>
           </template>
         </el-table-column>
+        <el-table-column label="识图" min-width="140">
+          <template #default="{ row }">
+            <template v-if="visionResult[row.id]">
+              <el-tooltip :content="visionResult[row.id].message" placement="top">
+                <el-tag size="small" :type="visionResult[row.id].ok ? 'success' : 'danger'">
+                  {{ visionResult[row.id].ok ? '支持识图' : '不支持' }}
+                </el-tag>
+              </el-tooltip>
+            </template>
+            <span v-else class="muted">未测试</span>
+          </template>
+        </el-table-column>
         <el-table-column label="操作" width="260" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" :loading="testingId === row.id" @click="testRow(row)">测试</el-button>
+            <el-button link type="primary" :loading="visionTestingId === row.id" @click="testVision(row)">识图</el-button>
             <el-button link type="primary" :disabled="row.isDefault || row.status !== 'active'" @click="setDefault(row)"
               >设默认</el-button
             >
@@ -185,6 +198,20 @@ const sceneMap = reactive<Record<string, number | undefined>>({})
 const savingScenes = ref(false)
 const probeResult = reactive<Record<number, Probe>>({})
 const testingId = ref(0)
+const visionResult = reactive<Record<number, { ok: boolean; message: string }>>({})
+const visionTestingId = ref(0)
+
+async function testVision(row: Provider) {
+  visionTestingId.value = row.id
+  try {
+    const r = await api.post<{ ok: boolean; message: string; reply?: string }>('/api/admin/ai/vision-test', { providerId: row.id })
+    visionResult[row.id] = { ok: r.ok, message: r.reply ? `${r.message}（模型回答：${r.reply}）` : r.message }
+  } catch (e) {
+    visionResult[row.id] = { ok: false, message: e instanceof ApiError ? e.message : '识图测试失败' }
+  } finally {
+    visionTestingId.value = 0
+  }
+}
 
 const dialogOpen = ref(false)
 const editing = ref<Provider | null>(null)
