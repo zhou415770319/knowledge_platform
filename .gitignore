@@ -14,3 +14,14 @@ data/
 .workbuddy/wrangler.log
 .workbuddy/tmp-*/
 .workbuddy/*.sql
+
+# 模板市场仓库本地工作副本（内容已推送到 GitHub，不重复入库）
+.workbuddy/gh-repo/
+# 临时文件
+.workbuddy/*.txt
+.workbuddy/*.bin
+.workbuddy/*.json
+.workbuddy/*.html
+.workbuddy/*.js
+.workbuddy/c.txt
+! .workbuddy/memory/

@@ -14,6 +14,10 @@ const FRIENDLY: Record<string, string> = {
   AI_AUTH_FAILED: 'AI 服务鉴权失败，请检查密钥配置',
   AI_NETWORK_ERROR: 'AI 服务网络不可达',
   TEMPLATE_LOAD_FAILED: '模板加载失败',
+  GITHUB_NOT_BOUND: '尚未绑定 GitHub 账号',
+  GITHUB_TOKEN_INVALID: 'GitHub Token 无效或已过期',
+  MARKET_FORK_FAILED: 'GitHub fork 创建失败',
+  MARKET_UNREACHABLE: '模板市场仓库不可达',
   CONFLICT: '数据冲突',
   INTERNAL: '服务内部错误',
 }

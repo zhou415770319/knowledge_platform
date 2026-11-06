@@ -25,6 +25,7 @@
           <div class="tpl-name">
             <b>{{ t.name }}</b>
             <el-tag v-if="t.isOfficial" size="small" type="success">官方</el-tag>
+            <el-tag v-else size="small" type="warning">社区</el-tag>
           </div>
           <div class="tpl-desc">{{ t.description || '—' }}</div>
           <div class="tpl-tags">

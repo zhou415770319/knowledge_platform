@@ -5,6 +5,9 @@ import { ok } from '../lib/response'
 import { AppError } from '../lib/errors'
 import { hashPassword, verifyPassword } from '../lib/password'
 import { signSession, verifySession, SESSION_COOKIE, SESSION_TTL } from '../lib/jwt'
+import { requireAuth } from '../middleware/auth'
+import { seal, open } from '../lib/crypto-box'
+import { verifyGithubToken } from '../lib/gh-market'
 
 export const authRoute = new Hono<AppEnv>()
 
@@ -91,4 +94,54 @@ authRoute.post('/register', async (c) => {
     .bind(body.username, hash, body.displayName ?? body.username, nowIso())
     .run()
   return ok(c, null, '注册成功，请等待管理员启用')
+})
+
+/* ------------------------------------------------------------------ *
+ * GitHub 身份绑定（模板投稿以「投稿者本人」身份开 PR）
+ * ------------------------------------------------------------------ */
+
+/** Token 创建引导页：classic PAT，勾 public_repo 即可（fork + 读写自己的仓库） */
+const PAT_CREATE_URL = 'https://github.com/settings/tokens/new?scopes=public_repo&description=knowledge-platform-%E6%A8%A1%E6%9D%BF%E6%8A%95%E7%A8%BF'
+
+authRoute.get('/github', requireAuth, async (c) => {
+  const user = c.get('user') as { id: number }
+  const row = await c.env.DB.prepare(
+    'SELECT github_login, github_avatar, github_bound_at FROM users WHERE id = ?',
+  )
+    .bind(user.id)
+    .first<{ github_login: string | null; github_avatar: string | null; github_bound_at: string | null }>()
+  return ok(c, {
+    bound: !!row?.github_login,
+    login: row?.github_login ?? null,
+    avatar: row?.github_avatar ?? null,
+    boundAt: row?.github_bound_at ?? null,
+    createTokenUrl: PAT_CREATE_URL,
+  })
+})
+
+authRoute.post('/github', requireAuth, async (c) => {
+  const user = c.get('user') as { id: number }
+  const body = await c.req.json<{ token?: string }>().catch(() => null)
+  const token = (body?.token ?? '').trim()
+  if (!token) throw new AppError('VALIDATION_ERROR', '请填写 GitHub Token')
+  if (token.length < 20 || token.length > 255) throw new AppError('VALIDATION_ERROR', 'Token 格式异常，请检查是否粘贴完整')
+
+  const gh = await verifyGithubToken(token)
+  const enc = await seal(c.env.APP_SECRET, token)
+  await c.env.DB.prepare(
+    'UPDATE users SET github_login = ?, github_token_enc = ?, github_avatar = ?, github_bound_at = ? WHERE id = ?',
+  )
+    .bind(gh.login, enc, gh.avatarUrl, nowIso(), user.id)
+    .run()
+  return ok(c, { login: gh.login, avatar: gh.avatarUrl }, `已绑定 GitHub 账号 @${gh.login}`)
+})
+
+authRoute.delete('/github', requireAuth, async (c) => {
+  const user = c.get('user') as { id: number }
+  await c.env.DB.prepare(
+    'UPDATE users SET github_login = NULL, github_token_enc = NULL, github_avatar = NULL, github_bound_at = NULL WHERE id = ?',
+  )
+    .bind(user.id)
+    .run()
+  return ok(c, null, '已解绑 GitHub 账号')
 })

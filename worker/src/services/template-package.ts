@@ -25,6 +25,12 @@ export type TemplateValidation = {
     allowed_grades?: string[]
     description?: string
     version?: string
+    /** 以下为可选元数据（GitHub 市场清单用；缺省时用平台默认值） */
+    mode?: string
+    category?: string
+    question_types?: string[]
+    data?: string
+    rules_md?: string
   }
   files: Map<string, Uint8Array>
   entryPath: string

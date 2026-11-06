@@ -52,7 +52,8 @@ async function main() {
   const leak = (play1.questions ?? []).some((q) => 'answer' in q || 'analysis' in q)
   check('下发题目无 answer/analysis 字段（P5）', !leak)
   check('配额初始 remaining=1', play1.quota?.remaining === 1, JSON.stringify(play1.quota))
-  check('模板入口同源路径', (play1.template?.entryPath || '').startsWith('/templates/'))
+  // 模板入口须为同源路径：内置 assets（/templates/...）或 GitHub 反代（/t/...）
+  check('模板入口同源路径', /^\/(templates|t)\//.test(play1.template?.entryPath || ''), play1.template?.entryPath)
 
   /* ---------- T063 pair 模板：pairsSource 带游戏元素 ---------- */
   const play2 = (await req('GET', `/api/play/${g2.shareCode}?deviceId=${DEV}`, undefined, false)).json.data

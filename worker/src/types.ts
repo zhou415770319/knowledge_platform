@@ -7,6 +7,8 @@ export type Env = {
   APP_SECRET: string
   JWT_SECRET: string
   PUBLIC_BASE_URL: string
+  /** GitHub 模板市场仓库凭据（wrangler secret，投稿 PR / 合并 / 强刷清单用） */
+  GITHUB_TOKEN?: string
 }
 
 export type SessionUser = {
