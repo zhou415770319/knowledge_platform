@@ -36,7 +36,7 @@ async function main() {
 
   console.log('== S6-4 幂等：同设备重复提交不重复计次（P5） ==')
   await req('POST', '/api/auth/login', { username: 'admin', password: 'admin12345' })
-  const list = await req('GET', '/api/knowledge/list?subject=math&grade=g1&page=1&size=200')
+  const list = await req('GET', '/api/knowledge/list?subject=math&grade=g1&page=1&pageSize=100')
   const kp = (list.json?.data?.items ?? []).filter((k) => k.level === 5 && (k.questionCount ?? 0) > 3)[0]
   const tpls = (await req('GET', '/api/templates?subject=math&grade=g1')).json?.data?.items ?? []
   const quiz = tpls.find((t) => t.code === 'quiz-rush')

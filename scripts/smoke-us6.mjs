@@ -31,7 +31,7 @@ async function main() {
   await req('POST', '/api/auth/login', { username: 'admin', password: 'admin12345' })
 
   /* ---------- 准备：建游戏，玩两局（一局全错 → 进错题本） ---------- */
-  const list = await req('GET', '/api/knowledge/list?subject=math&grade=g1&page=1&size=200')
+  const list = await req('GET', '/api/knowledge/list?subject=math&grade=g1&page=1&pageSize=100')
   const kps = (list.json?.data?.items ?? []).filter((k) => k.level === 5 && (k.questionCount ?? 0) > 3)
   const kp = kps[0]
   const tplResp = await req('GET', '/api/templates?subject=math&grade=g1')

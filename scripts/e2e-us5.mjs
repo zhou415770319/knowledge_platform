@@ -56,7 +56,7 @@ async function main() {
   const cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
   const H = { 'content-type': 'application/json', cookie }
 
-  const kpList = await (await fetch(BASE + '/api/knowledge/list?subject=math&grade=g1&page=1&size=200', { headers: H })).json()
+  const kpList = await (await fetch(BASE + '/api/knowledge/list?subject=math&grade=g1&page=1&pageSize=100', { headers: H })).json()
   const kp = (kpList.data.items ?? []).find((k) => k.level === 5 && (k.questionCount ?? 0) > 0)
   const tplResp = await (await fetch(BASE + '/api/templates?subject=math&grade=g1', { headers: H })).json()
   const quizTpl = (tplResp.data.items ?? []).find((t) => t.code === 'quiz-rush')

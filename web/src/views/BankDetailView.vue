@@ -81,7 +81,12 @@
         <el-table-column label="来源" width="80">
           <template #default="{ row }">{{ sourceText(row.source) }}</template>
         </el-table-column>
-        <el-table-column label="掌握进度" width="110">
+        <el-table-column width="110">
+          <template #header>
+            <el-tooltip content="游戏中连续答对达阈值即归档（不再抽到），答错清零重计；每个玩家独立计算。此列为当前账号的进度。" placement="top">
+              <span>掌握进度 <el-icon style="vertical-align: -2px"><QuestionFilled /></el-icon></span>
+            </el-tooltip>
+          </template>
           <template #default="{ row }">
             <template v-if="row.myArchived">
               <el-tag size="small" type="success">已归档</el-tag>
@@ -286,7 +291,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { UploadFilled } from '@element-plus/icons-vue'
+import { UploadFilled, QuestionFilled } from '@element-plus/icons-vue'
 import { api, ApiError } from '../lib/api'
 import { useDictStore } from '../stores/dict'
 import KnowledgeTree from '../components/KnowledgeTree.vue'

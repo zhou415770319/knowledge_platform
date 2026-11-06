@@ -38,7 +38,7 @@ async function main() {
   check('管理员登录', login.json?.code === 0 || login.json?.data?.user)
 
   /* ---------- 找一个有题目的第 5 层知识点 ---------- */
-  const list = await req('GET', '/api/knowledge/list?subject=math&grade=g1&page=1&size=200')
+  const list = await req('GET', '/api/knowledge/list?subject=math&grade=g1&page=1&pageSize=100')
   const kps = (list.json?.data?.items ?? []).filter((k) => k.level === 5 && (k.questionCount ?? 0) > 0)
   check('找到有题的知识点', kps.length > 0)
   const kp = kps[0]
