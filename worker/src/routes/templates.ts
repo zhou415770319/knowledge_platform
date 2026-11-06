@@ -10,7 +10,6 @@ import { ok } from '../lib/response'
 import { AppError } from '../lib/errors'
 import { validateTemplateZip, MAX_TEMPLATE_BYTES } from '../services/template-package'
 import { submitViaPullRequest, GH_STORAGE_PREFIX, needsAutoSync, syncMarketToDb } from '../lib/gh-market'
-import { getUserGithubCredential } from '../lib/github-cred'
 
 export const templatesRoute = new Hono<AppEnv>()
 
@@ -162,13 +161,9 @@ templatesRoute.post('/submit', async (c) => {
   const bytes = new Uint8Array(await file.arrayBuffer())
   const v = validateTemplateZip(bytes)
 
-  // 投稿必须以投稿者本人的 GitHub 身份开 PR（平台不持有写权限 token）
-  const cred = await getUserGithubCredential(c.env, user.id)
-  if (!cred) {
-    throw new AppError(
-      'GITHUB_NOT_BOUND',
-      '投稿需要用你自己的 GitHub 账号创建 PR：请先在上方绑定 GitHub Token（只需 public_repo 权限）',
-    )
+  // 投稿由平台用服务端 token 代开 PR（投稿人无需 GitHub 账号）；缺 token 时提示管理员配置
+  if (!c.env.GITHUB_TOKEN) {
+    throw new AppError('MARKET_NO_TOKEN', '服务端未配置 GITHUB_TOKEN，暂时无法投稿，请联系管理员')
   }
 
   // 生成模板 code：slug 化 + 随机后缀，避免冲突
@@ -183,7 +178,7 @@ templatesRoute.post('/submit', async (c) => {
     throw new AppError('CONFLICT', `已存在同名模板（${dup.code}，状态 ${dup.status}），请改名后再提交`)
   }
 
-  // 走 GitHub：fork（必要时）→ 建分支 → 上传文件 → 更新清单 → 开 PR
+  // 走 GitHub：建分支 → 上传文件 → 更新清单 → 开 PR
   const result = await submitViaPullRequest(
     c.env,
     {
@@ -204,8 +199,6 @@ templatesRoute.post('/submit', async (c) => {
       },
       authorName: user.displayName || user.username,
     },
-    cred.token,
-    cred.login,
   )
 
   // D1 留痕（供「我的提交」跟踪；合并后 syncMarketToDb 会把它转成 published）
@@ -249,7 +242,6 @@ templatesRoute.post('/submit', async (c) => {
     prNumber: result.prNumber,
     prUrl: result.prUrl,
     branch: result.branch,
-    viaFork: result.viaFork,
   }, '已创建 Pull Request，管理员合并后自动上架')
 })
 

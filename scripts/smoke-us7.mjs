@@ -2,17 +2,17 @@
  * US7 冒烟（模板市场 · GitHub 制）
  *
  * 制度变更：模板不再存 R2 / 站内 pending 审核，改为
- *   GitHub 仓库托管 + 投稿者本人开 PR + 管理员合并上架 + 缓存过期自动同步。
+ *   GitHub 仓库托管 + 平台代开 PR + 管理员合并上架 + 缓存过期自动同步。
  *
  * 本脚本覆盖「本地可验证」的部分：
  *   - zip 结构与安全校验（缺 manifest / 缺字段 / 入口缺失 / 服务端脚本 / 路径穿越）
- *   - 未绑定 GitHub 时投稿被拦截
+ *   - 未登录投稿被拦截（投稿由平台代为提交，投稿人无需 GitHub 账号）
  *   - 市场列表（官方模板来自 GitHub 清单）
  *   - /t/ 反代静态服务（入口、子资源、404）
  *   - 规则接口、内置模板 rules_md
  *   - 审核页 PR 列表接口
  *
- * 真实投稿建 PR / 合并上架 需要 GitHub 凭据，由 .workbuddy/e2e-gh-bind.mjs 覆盖。
+ * 真实投稿建 PR / 合并上架 需要服务端 GITHUB_TOKEN，由 .workbuddy/e2e-platform-submit.mjs 覆盖（含合并→市场出现→清理全链路）。
  */
 const BASE = 'http://127.0.0.1:8787'
 const { zipSync, strToU8 } = await import('../worker/node_modules/fflate/esm/browser.js')
@@ -92,15 +92,12 @@ async function main() {
   }))
   check('路径穿越被拒绝', bad5.json?.code === 'VALIDATION_ERROR', JSON.stringify(bad5.json?.message))
 
-  console.log('== 投稿身份门槛 ==')
-  const gh = await req('GET', '/api/auth/github')
-  const bound = gh.json?.data?.bound === true
-  if (bound) {
-    console.log('  · 当前账号已绑定 GitHub，跳过未绑定拦截用例（解绑后重跑可覆盖）')
-  } else {
-    const up = await upload(okZip)
-    check('未绑定 GitHub 时投稿被拦截', up.json?.code === 'GITHUB_NOT_BOUND', JSON.stringify(up.json?.code))
-  }
+  console.log('== 投稿鉴权门槛 ==')
+  // 投稿由平台用服务端 token 代开 PR，投稿人无需 GitHub 账号；这里只验证未登录被拦截
+  const fdAnon = new FormData()
+  fdAnon.append('file', new Blob([okZip], { type: 'application/zip' }), 'tpl.zip')
+  const anon = await req('POST', '/api/templates/submit', fdAnon, false)
+  check('未登录投稿被拒绝', anon.status === 401 && anon.json?.code === 'AUTH_REQUIRED', `${anon.status} ${anon.json?.code}`)
 
   console.log('== 市场列表（GitHub 清单） ==')
   const market = await req('GET', '/api/templates')

@@ -17,9 +17,6 @@ export const ErrorCode = {
   MARKET_NO_TOKEN: { status: 503, message: '服务端未配置 GitHub 凭据' },
   MARKET_AUTH_FAILED: { status: 502, message: 'GitHub 凭据无效或权限不足' },
   MARKET_API_ERROR: { status: 502, message: 'GitHub 接口调用失败' },
-  MARKET_FORK_FAILED: { status: 502, message: 'GitHub fork 创建失败' },
-  GITHUB_NOT_BOUND: { status: 400, message: '尚未绑定 GitHub 账号，请先到个人设置绑定 Token' },
-  GITHUB_TOKEN_INVALID: { status: 400, message: 'GitHub Token 无效或已过期' },
   CONFLICT: { status: 409, message: '数据冲突' },
   INTERNAL: { status: 500, message: '服务内部错误' },
 } as const

@@ -1,43 +1,12 @@
 <template>
   <div class="list-page">
-    <el-card shadow="never" class="mb-card">
-      <template #header>
-        <div class="head">
-          <span>GitHub 身份</span>
-          <el-tag v-if="ghBound" size="small" type="success">已绑定</el-tag>
-          <el-tag v-else size="small" type="warning">未绑定</el-tag>
-        </div>
-      </template>
-
-      <div v-if="ghBound" class="gh-bound">
-        <img v-if="ghAvatar" :src="ghAvatar" class="gh-avatar" alt="" />
-        <span>投稿将以你本人的 GitHub 身份创建 Pull Request：<b>@{{ ghLogin }}</b></span>
-        <el-button size="small" text type="danger" @click="unbindGithub">解绑</el-button>
-      </div>
-
-      <div v-else>
-        <el-alert type="warning" :closable="false" class="mb" title="投稿前需要绑定 GitHub 账号"
-          description="模板市场上架走 GitHub 仓库审核：投稿时平台会用你自己的 GitHub 身份在你的 fork 里提交文件，并向主仓库开一个 Pull Request。平台不保存你的仓库写权限以外的任何内容。" />
-        <div class="gh-bind-row">
-          <el-input v-model="tokenInput" type="password" show-password clearable
-            placeholder="粘贴 GitHub Personal Access Token（ghp_... 或 github_pat_...）" style="max-width: 480px" />
-          <el-button type="primary" :loading="binding" :disabled="!tokenInput.trim()" @click="bindGithub">绑定</el-button>
-          <el-link v-if="createTokenUrl" type="primary" :href="createTokenUrl" target="_blank" rel="noopener">去创建 Token ↗</el-link>
-        </div>
-        <div class="hint">
-          创建 Token 时：Classic token 勾选 <code>public_repo</code> 即可；Fine-grained token 需勾选该仓库的
-          <code>Contents</code> 与 <code>Pull requests</code> 读写权限。
-        </div>
-      </div>
-    </el-card>
-
     <el-card shadow="never">
       <template #header><span>上传游戏模板</span></template>
 
       <el-alert type="info" :closable="false" class="mb" title="zip 包要求" description="根目录含 manifest.json（name/entry/allowed_subjects/allowed_grades 必填，可选 version/mode/category/question_types/data/rules_md）与入口 HTML；仅静态资源（html/css/js/图片/字体），文件数 ≤ 30、总体积 ≤ 20MB。" />
 
       <el-alert type="warning" :closable="false" class="mb" title="上架流程（GitHub 审核）"
-        description="提交后平台以你的身份创建 Pull Request；管理员在 GitHub review 合并即完成上架，模板随后出现在市场与生成向导（合并后约 10 分钟内自动同步）。你可以随时在 GitHub 上查看 PR 进度。" />
+        description="提交后平台会自动创建 Pull Request（无需 GitHub 账号）；管理员在 GitHub review 合并即完成上架，模板随后出现在市场与生成向导（合并后约 10 分钟内自动同步）。" />
 
       <el-upload
         drag
@@ -46,15 +15,13 @@
         :limit="1"
         :on-change="onFile"
         :file-list="fileList"
-        :disabled="!ghBound"
       >
         <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
         <div class="el-upload__text">拖拽 zip 到此处，或 <em>点击选择文件</em></div>
       </el-upload>
 
       <div class="submit-row">
-        <el-button type="primary" :loading="uploading" :disabled="!file || !ghBound" @click="submit">提交审核</el-button>
-        <span v-if="!ghBound" class="hint-inline">请先绑定 GitHub 账号</span>
+        <el-button type="primary" :loading="uploading" :disabled="!file" @click="submit">提交审核</el-button>
       </div>
 
       <el-alert v-if="result" type="success" :closable="false" class="mb"
@@ -114,71 +81,9 @@ const result = ref<{ code: string; fileCount: number; entryPath: string; prNumbe
 const mine = ref<Row[]>([])
 const loadingMine = ref(false)
 
-// GitHub 绑定（投稿以本人身份开 PR）
-const ghBound = ref(false)
-const ghLogin = ref<string | null>(null)
-const ghAvatar = ref<string | null>(null)
-const createTokenUrl = ref('')
-const tokenInput = ref('')
-const binding = ref(false)
-
 type Row = { id: number; name: string; code: string; status: string; created_at: string; prUrl?: string | null; prNumber?: number | null }
 
-onMounted(() => {
-  loadGithub()
-  loadMine()
-})
-
-type GhStatus = { bound: boolean; login: string | null; avatar: string | null; createTokenUrl: string }
-
-async function loadGithub() {
-  try {
-    const r = await api.get<GhStatus>('/api/auth/github')
-    ghBound.value = r.bound
-    ghLogin.value = r.login
-    ghAvatar.value = r.avatar
-    createTokenUrl.value = r.createTokenUrl
-  } catch {
-    ghBound.value = false
-  }
-}
-
-async function bindGithub() {
-  binding.value = true
-  try {
-    const r = await api.post<{ login: string; avatar: string }>('/api/auth/github', { token: tokenInput.value.trim() })
-    ghBound.value = true
-    ghLogin.value = r.login
-    ghAvatar.value = r.avatar
-    tokenInput.value = ''
-    ElMessage.success(`已绑定 GitHub 账号 @${r.login}`)
-  } catch (e) {
-    ElMessage.error(e instanceof ApiError ? e.message : '绑定失败')
-  } finally {
-    binding.value = false
-  }
-}
-
-async function unbindGithub() {
-  try {
-    await ElMessageBox.confirm('解绑后将无法投稿模板，已提交的 PR 不受影响。确认解绑？', '解绑 GitHub', {
-      type: 'warning',
-      confirmButtonText: '解绑',
-      cancelButtonText: '取消',
-    })
-  } catch {
-    return
-  }
-  try {
-    await api.delete('/api/auth/github')
-    ghBound.value = false
-    ghLogin.value = null
-    ghAvatar.value = null
-    ElMessage.success('已解绑')
-  } catch (e) {
-    ElMessage.error(e instanceof ApiError ? e.message : '解绑失败')
-  }
-}
+onMounted(loadMine)
 
 function onFile(f: { raw?: File }) {
   file.value = f.raw ?? null
@@ -253,15 +158,8 @@ function fmt(s: string): string {
 <style scoped>
 .head { display: flex; justify-content: space-between; align-items: center; }
 .mb { margin-bottom: 14px; }
-.mb-card { margin-bottom: 16px; }
 .mt { margin-top: 16px; }
 .submit-row { margin-top: 12px; display: flex; align-items: center; gap: 12px; }
 .pr-row { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
 .muted { color: var(--el-text-color-placeholder); }
-.gh-bound { display: flex; align-items: center; gap: 12px; }
-.gh-avatar { width: 28px; height: 28px; border-radius: 50%; }
-.gh-bind-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.hint { margin-top: 8px; font-size: 12px; color: var(--el-text-color-secondary); line-height: 1.6; }
-.hint code { background: var(--el-fill-color-light); padding: 1px 5px; border-radius: 3px; }
-.hint-inline { font-size: 12px; color: var(--el-color-warning); }
 </style>
