@@ -6,6 +6,8 @@
  */
 import type { Env } from '../types'
 import { pickQuestions, recordUsages, type PickedQuestion } from './pick-questions'
+import { generateDraftsForKp, type DraftQuestion } from './ai-question'
+import { stemHash } from '../lib/hash'
 import { AppError } from '../lib/errors'
 
 const SHARE_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ' // 去 0O1Il
@@ -21,8 +23,10 @@ export function genShareCode(len = 8): string {
 export type CreateGameInput = {
   /** 单知识点（复习局沿用此字段） */
   kpId?: number
-  /** 多知识点（1–10 个），与 kpId 至少给一个；优先使用 */
+  /** 多知识点（1–10 个）；复习局/旧流程使用 */
   kpIds?: number[]
+  /** 题库制（1–3 个题库）：优先于 kpIds；开玩时按玩家动态抽题 */
+  bankIds?: number[]
   templateId: number
   difficulty: number // 1 | 2 | 3
   questionCount: number // 5–30
@@ -84,6 +88,266 @@ export type CreateGameResult = {
 }
 
 export async function createGame(env: Env, userId: number, input: CreateGameInput): Promise<CreateGameResult> {
+  if (input.bankIds?.length) return createBankGame(env, userId, input)
+  return createKpGame(env, userId, input)
+}
+
+/* ============================== 题库制（P5/P6） ============================== */
+
+type BankRow = { id: number; name: string; subject_code: string; grade_code: string; bank_cap: number }
+
+/**
+ * 题库制生成：
+ * - 候选池 = 题库内 archived=0 且未打回 且题型符合模板要求的题（按 use_count 少的优先，快照 3×题量，上限 90）
+ * - 不足时 AI 补题（按题库学科生成单选/判断/填空，直接入库进题库）
+ * - 开玩时按玩家从候选池动态抽题（P6），生成时不记 use_count
+ */
+async function createBankGame(env: Env, userId: number, input: CreateGameInput): Promise<CreateGameResult> {
+  const difficulty = [1, 2, 3].includes(input.difficulty) ? input.difficulty : 2
+  const questionCount = Math.max(5, Math.min(30, Math.round(input.questionCount || 10)))
+  const playLimit = Math.max(1, Math.min(20, Math.round(input.playLimit || 1)))
+
+  const bankIds = [...new Set(input.bankIds!.map(Number).filter((n) => Number.isInteger(n) && n > 0))]
+  if (!bankIds.length) throw new AppError('VALIDATION_ERROR', '缺少题库')
+  if (bankIds.length > 3) throw new AppError('VALIDATION_ERROR', '最多选择 3 个题库')
+
+  const { results: bankRows } = await env.DB.prepare(
+    `SELECT id, name, subject_code, grade_code, bank_cap FROM question_banks
+      WHERE id IN (${bankIds.map(() => '?').join(',')}) AND status = 'active'`,
+  )
+    .bind(...bankIds)
+    .all<BankRow>()
+  const bankMap = new Map((bankRows ?? []).map((b) => [b.id, b]))
+  const missing = bankIds.filter((id) => !bankMap.has(id))
+  if (missing.length) throw new AppError('NOT_FOUND', `题库不存在或已删除（id: ${missing.join(', ')}）`)
+  const banks = bankIds.map((id) => bankMap.get(id)!)
+
+  const tpl = await env.DB.prepare(
+    `SELECT id, name, code, mode, entry_path, status, manifest_json FROM templates WHERE id = ?`,
+  )
+    .bind(input.templateId)
+    .first<TemplateRow>()
+  if (!tpl) throw new AppError('NOT_FOUND', '游戏模板不存在')
+  if (tpl.status !== 'published') throw new AppError('VALIDATION_ERROR', '模板未上架，不能用于生成游戏')
+
+  // 模板题型要求（manifest.question_types；缺省视为不限）
+  let allowedTypes: string[] = []
+  try {
+    const manifest = JSON.parse(tpl.manifest_json || '{}')
+    if (Array.isArray(manifest.question_types) && manifest.question_types.length) {
+      allowedTypes = manifest.question_types.map(String)
+    }
+  } catch { /* ignore */ }
+
+  // ---- 候选池快照 ----
+  const poolCap = Math.min(90, Math.max(30, questionCount * 3))
+  const candidates = await queryBankPool(env, bankIds, allowedTypes, difficulty, poolCap, input.excludeIds ?? [])
+  let aiGenerated = 0
+  let supplyCapped = false
+
+  if (candidates.length < questionCount) {
+    // AI 补题：按题库学科生成（模板限定了 fill 等类型时提示词对齐）
+    const need = questionCount - candidates.length
+    const avoid = candidates.map((q) => q.stemHash)
+    const perBank = Math.ceil(need / banks.length)
+    let genTotal = 0
+    for (const bank of banks) {
+      if (genTotal >= need) break
+      const genN = Math.min(perBank, need - genTotal, bank.bank_cap)
+      try {
+        const r = await generateDraftsForKp(env, {
+          bankId: bank.id,
+          subject: bank.subject_code,
+          grade: bank.grade_code || 'g0',
+          kpName: bank.name,
+          difficulty,
+          count: genN,
+          allowedTypes: allowedTypes.length ? allowedTypes : undefined,
+          avoidHashes: avoid,
+        })
+        for (const d of r.drafts) {
+          const id = await insertBankQuestion(env, bank.id, d, difficulty)
+          if (id) {
+            candidates.push({
+              id,
+              type: d.type,
+              stem: d.stem.trim(),
+              options: d.options ?? [],
+              answer: (d.answer ?? '').trim(),
+              analysis: (d.analysis ?? '').trim(),
+              difficulty: Math.min(3, Math.max(1, Math.round(d.difficulty))),
+              stemHash: stemHash(d.stem),
+            })
+            avoid.push(stemHash(d.stem))
+            genTotal++
+            aiGenerated++
+          }
+        }
+        if (r.drafts.length === 0 && r.rejected.length) supplyCapped = true
+      } catch {
+        supplyCapped = true // AI 不可用/失败：降级为现有题池
+      }
+    }
+  }
+
+  if (!candidates.length) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      allowedTypes.length
+        ? `所选题库中没有符合模板题型要求（${allowedTypes.join('/')}）的题目，且 AI 补题失败`
+        : '所选题库中没有可用题目，且 AI 补题失败',
+    )
+  }
+  const shortfall = Math.max(0, questionCount - candidates.length)
+
+  // ---- 落库：候选池快照进 game_questions，开玩时动态抽 ----
+  const shareCode = genShareCode()
+  const bankSnapshot = {
+    mode: 'bank',
+    banks: banks.map((b) => ({ id: b.id, name: b.name, subjectCode: b.subject_code })),
+    allowedTypes,
+    fetchedAt: new Date().toISOString(),
+  }
+  const title = (input.title || '').trim() || `${banks[0].name}${banks.length > 1 ? `等${banks.length}个题库` : ''}·${tpl.name}`
+  const now = new Date().toISOString()
+
+  const res = await env.DB.prepare(
+    `INSERT INTO games (title, kp_id, kp_snapshot_json, template_id, difficulty, question_count, play_limit,
+                        allow_replay, gen_mode, config_json, share_code, status, created_by, created_at)
+     VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+  )
+    .bind(
+      title,
+      JSON.stringify(bankSnapshot),
+      tpl.id,
+      difficulty,
+      Math.min(questionCount, candidates.length), // 每个玩家一局抽到的题量（候选池另行快照）
+      playLimit,
+      input.allowReplay ? 1 : 0,
+      aiGenerated > 0 ? (candidates.length > aiGenerated ? 'mixed' : 'ai') : 'bank',
+      JSON.stringify({
+        requestedCount: questionCount,
+        shortfall,
+        supplyCapped,
+        bankIds,
+        bankNames: banks.map((b) => b.name),
+        allowedTypes,
+        poolMode: 'dynamic',
+      }),
+      shareCode,
+      userId,
+      now,
+    )
+    .run()
+
+  const gameId = res.meta.last_row_id
+  await env.DB.batch(
+    candidates.slice(0, poolCap).map((q, i) =>
+      env.DB
+        .prepare(`INSERT INTO game_questions (game_id, question_id, seq, question_snapshot_json) VALUES (?, ?, ?, ?)`)
+        .bind(gameId, q.id, i + 1, JSON.stringify(questionSnapshot(q, i + 1))),
+    ),
+  )
+
+  return {
+    gameId,
+    shareCode,
+    title,
+    questionCount: Math.min(questionCount, candidates.length),
+    requestedCount: questionCount,
+    shortfall,
+    genMode: aiGenerated > 0 ? (candidates.length > aiGenerated ? 'mixed' : 'ai') : 'bank',
+    aiGenerated,
+    supplyCapped,
+    template: { id: tpl.id, code: tpl.code, name: tpl.name, mode: tpl.mode, entryPath: tpl.entry_path },
+  }
+}
+
+/** 题库候选池查询：先难度±1 的 fresh，再放宽难度，最后放宽 use_count */
+async function queryBankPool(
+  env: Env,
+  bankIds: number[],
+  allowedTypes: string[],
+  difficulty: number,
+  limit: number,
+  excludeIds: number[],
+): Promise<(PickedQuestion & { stemHash: string })[]> {
+  const bankMarks = bankIds.map(() => '?').join(',')
+  const typeSql = allowedTypes.length ? `AND type IN (${allowedTypes.map(() => '?').join(',')})` : ''
+  const excludeSql = excludeIds.length ? `AND id NOT IN (${excludeIds.map(() => '?').join(',')})` : ''
+
+  const tiers = [
+    `bank_id IN (${bankMarks}) AND archived = 0 AND (quality_flag IS NULL OR quality_flag = '') AND use_count < 3 AND difficulty BETWEEN ? AND ?${typeSql}${excludeSql}`,
+    `bank_id IN (${bankMarks}) AND archived = 0 AND (quality_flag IS NULL OR quality_flag = '') AND use_count < 3${typeSql}${excludeSql}`,
+    `bank_id IN (${bankMarks}) AND archived = 0 AND (quality_flag IS NULL OR quality_flag = '')${typeSql}${excludeSql}`,
+  ]
+  const seen = new Set<number>()
+  const out: (PickedQuestion & { stemHash: string })[] = []
+  for (const where of tiers) {
+    if (out.length >= limit) break
+    const bind: unknown[] = [...bankIds]
+    if (where.includes('BETWEEN')) bind.push(Math.max(1, difficulty - 1), Math.min(3, difficulty + 1))
+    if (allowedTypes.length) bind.push(...allowedTypes)
+    if (excludeIds.length) bind.push(...excludeIds)
+    const { results } = await env.DB.prepare(
+      `SELECT id, bank_id, kp_id, type, stem, stem_hash, options_json, answer, analysis, difficulty, source
+         FROM questions WHERE ${where} ORDER BY use_count ASC, id ASC LIMIT ?`,
+    )
+      .bind(...bind, limit - out.length)
+      .all<QPoolRow>()
+    for (const r of results ?? []) {
+      if (seen.has(r.id)) continue
+      seen.add(r.id)
+      let options: { key: string; text: string }[] = []
+      try {
+        options = JSON.parse(r.options_json || '[]')
+      } catch { options = [] }
+      out.push({ id: r.id, type: r.type, stem: r.stem, options, answer: r.answer, analysis: r.analysis, difficulty: r.difficulty, stemHash: r.stem_hash })
+    }
+  }
+  return out
+}
+
+type QPoolRow = {
+  id: number
+  bank_id: number
+  kp_id: number | null
+  type: string
+  stem: string
+  stem_hash: string
+  options_json: string
+  answer: string
+  analysis: string
+  difficulty: number
+  source: string
+}
+
+/** AI 补题直接入库（题库制自动补题路径，confidence<0.7 打回抽检） */
+async function insertBankQuestion(env: Env, bankId: number, d: DraftQuestion, _difficulty: number): Promise<number | null> {
+  const res = await env.DB.prepare(
+    `INSERT INTO questions (bank_id, kp_id, type, stem, stem_hash, options_json, answer, analysis, difficulty, source, use_count, quality_flag, confidence, created_at)
+     VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, 'ai', 0, ?, ?, ?)`,
+  )
+    .bind(
+      bankId,
+      d.type,
+      d.stem.trim(),
+      stemHash(d.stem),
+      JSON.stringify(d.options ?? []),
+      (d.answer ?? '').trim(),
+      (d.analysis ?? '').trim(),
+      Math.min(3, Math.max(1, Math.round(d.difficulty))),
+      d.confidence < 0.7 ? 'review' : null,
+      d.confidence,
+      new Date().toISOString(),
+    )
+    .run()
+  return res.meta.last_row_id
+}
+
+/* ============================== 知识点制（复习局/兼容） ============================== */
+
+async function createKpGame(env: Env, userId: number, input: CreateGameInput): Promise<CreateGameResult> {
   // ---- 校验 ----
   const difficulty = [1, 2, 3].includes(input.difficulty) ? input.difficulty : 2
   const questionCount = Math.max(5, Math.min(30, Math.round(input.questionCount || 10)))

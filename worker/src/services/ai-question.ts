@@ -18,6 +18,8 @@ export type AiGenParams = {
   count: number // 1–10
   /** 额外要避开的题干 hash（如本局已抽过的题） */
   avoidHashes?: string[]
+  /** 题型限定（题库制：模板对题型有要求时传入，如 ['fill']） */
+  allowedTypes?: string[]
 }
 
 export type AiGenItemResult = {
@@ -45,9 +47,13 @@ const SUBJECT_PROMPTS: Record<string, string> = {
   general: '你是资深学科命题专家。题目紧扣知识点，难度适配学段，干扰项合理，解析说清考点。',
 }
 
-function buildMessages(p: Pick<AiGenParams, 'subject' | 'grade' | 'kpName' | 'kpSummary' | 'difficulty' | 'count'>): { role: 'system' | 'user'; content: string }[] {
+function buildMessages(p: Pick<AiGenParams, 'subject' | 'grade' | 'kpName' | 'kpSummary' | 'difficulty' | 'count' | 'allowedTypes'>): { role: 'system' | 'user'; content: string }[] {
   const subjectPrompt = SUBJECT_PROMPTS[p.subject] ?? SUBJECT_PROMPTS.general
   const gradeLabel = p.grade.replace(/^g/, '年级')
+  const TYPE_LABEL: Record<string, string> = { single: '单选(single)', multi: '多选(multi)', judge: '判断(judge)', fill: '填空(fill)' }
+  const typeLine = p.allowedTypes?.length
+    ? `题型限定：只能生成 ${p.allowedTypes.map((t) => TYPE_LABEL[t] ?? t).join('、')} 这几种题型，type 字段必须完全匹配。\n`
+    : ''
   return [
     { role: 'system', content: `${subjectPrompt} 只输出 JSON，不要输出任何解释或 markdown 代码块标记。` },
     {
@@ -56,7 +62,7 @@ function buildMessages(p: Pick<AiGenParams, 'subject' | 'grade' | 'kpName' | 'kp
 
 知识点：${p.kpName}
 学科：${p.subject}（${gradeLabel}）
-${p.kpSummary ? `知识点摘要：\n${p.kpSummary.slice(0, 600)}\n` : ''}
+${p.kpSummary ? `知识点摘要：\n${p.kpSummary.slice(0, 600)}\n` : ''}${typeLine}
 要求：
 1. 题型以单选（single）为主，可少量判断（judge）；题目彼此不重复、不相似；
 2. 选项 key 用 A/B/C/D，answer 填选项 key（判断题 answer 填 true/false）；

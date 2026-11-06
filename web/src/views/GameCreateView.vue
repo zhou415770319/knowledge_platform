@@ -2,59 +2,64 @@
   <div class="create-page">
     <el-card shadow="never">
       <el-steps :active="step" align-center finish-status="success">
-        <el-step title="选择知识点" />
+        <el-step title="选择题库" />
         <el-step title="选择模板" />
         <el-step title="配置并生成" />
       </el-steps>
     </el-card>
 
-    <!-- Step 1 · 学科 + 知识点（多选） -->
+    <!-- Step 1 · 学科 + 题库（多选 ≤3） -->
     <el-card v-show="step === 0" shadow="never" class="mt">
       <div class="subject-bar">
         <span class="bar-label">选择学科</span>
         <el-radio-group v-model="subject">
           <el-radio-button v-for="s in dict.subjects" :key="s.code" :value="s.code">{{ s.label }}</el-radio-button>
         </el-radio-group>
+        <el-button size="small" text type="primary" class="ml" @click="router.push('/banks')">管理题库</el-button>
       </div>
       <div class="step-body mt">
-        <div class="tree-pane">
-          <KnowledgeTree
-            v-if="subject"
-            ref="treeRef"
-            :key="subject"
-            multiple
-            :subject-code="subject"
-            @check="onCheck"
-          />
-          <el-empty v-else description="请先选择学科" />
-        </div>
-        <div class="kp-pane">
-          <div class="sel-head">
-            <span class="sel-title">已选知识点 <b :class="{ over: selected.length > 10 }">{{ selected.length }}</b>/10</span>
-            <span v-if="selected.length" class="hint">题库合计 {{ totalQ }} 题{{ totalQ < form.questionCount ? '（不足将尝试 AI 补题）' : '' }}</span>
-          </div>
-          <div v-if="selected.length" class="sel-list">
-            <div v-for="k in selected" :key="k.id" class="sel-item">
-              <div class="sel-main">
-                <span class="sel-name">{{ k.name }}</span>
-                <span class="sel-meta">{{ dict.labelOf('grade', k.grade) }} · 第{{ k.level }}层</span>
+        <div class="bank-pane">
+          <el-alert type="info" :closable="false" class="mb"
+            title="从题库生成游戏：只抽符合模板题型要求的题，每个玩家开玩时动态抽题（已掌握的题不再出现）" />
+          <el-skeleton v-if="loadingBanks && !banks.length" :rows="3" animated />
+          <el-empty v-else-if="!banks.length" description="该学科下还没有题库，先去「题库管理」新建">
+            <el-button type="primary" size="small" @click="router.push('/banks')">去新建题库</el-button>
+          </el-empty>
+          <div v-else class="bank-grid">
+            <div
+              v-for="b in banks"
+              :key="b.id"
+              class="bank-card"
+              :class="{ active: selectedBanks.some((x) => x.id === b.id), disabled: !availableOf(b) }"
+              @click="toggleBank(b)"
+            >
+              <div class="bank-head">
+                <b>{{ b.name }}</b>
+                <el-tag v-if="b.masteryThreshold" size="small" type="warning">连对{{ b.masteryThreshold }}次归档</el-tag>
               </div>
-              <el-tag size="small" :type="k.questionCount > 0 ? 'primary' : 'danger'">{{ k.questionCount }} 题</el-tag>
-              <el-button link type="danger" size="small" @click="removeKp(k)">移除</el-button>
+              <div class="bank-desc">{{ b.description || '—' }}</div>
+              <div class="bank-meta">
+                <el-tag size="small" :type="availableOf(b) > 0 ? 'primary' : 'danger'">可用 {{ availableOf(b) }} 题</el-tag>
+                <el-tag v-if="b.archivedCount" size="small" type="info">归档 {{ b.archivedCount }}</el-tag>
+              </div>
             </div>
           </div>
-          <el-empty
-            v-else
-            description="在左侧勾选知识点（仅叶子层可勾选，可勾父级全选子级）"
-            :image-size="90"
-          />
-          <el-alert
-            v-if="selected.length > 10"
-            type="error"
-            :closable="false"
-            class="mt"
-            title="最多选择 10 个知识点，请取消部分勾选"
-          />
+        </div>
+        <div class="sel-pane">
+          <div class="sel-head">
+            <span class="sel-title">已选题库 <b :class="{ over: selectedBanks.length > MAX_BANKS }">{{ selectedBanks.length }}</b>/{{ MAX_BANKS }}</span>
+            <span v-if="selectedBanks.length" class="hint">可用题量合计 {{ totalQ }}{{ totalQ < form.questionCount ? '（不足将尝试 AI 补题）' : '' }}</span>
+          </div>
+          <div v-if="selectedBanks.length" class="sel-list">
+            <div v-for="b in selectedBanks" :key="b.id" class="sel-item">
+              <div class="sel-main">
+                <span class="sel-name">{{ b.name }}</span>
+                <span class="sel-meta">{{ subjectLabel(b.subjectCode) }} · 可用 {{ availableOf(b) }} 题</span>
+              </div>
+              <el-button link type="danger" size="small" @click="toggleBank(b)">移除</el-button>
+            </div>
+          </div>
+          <el-empty v-else description="点击左侧题库卡片选择（最多 3 个）" :image-size="90" />
           <div class="actions">
             <el-button type="primary" :disabled="!canNext1" @click="step = 1">下一步：选模板</el-button>
           </div>
@@ -64,9 +69,9 @@
 
     <!-- Step 2 · 模板 -->
     <el-card v-show="step === 1" shadow="never" class="mt" v-loading="loadingTpl">
-      <el-alert v-if="selected.length" type="info" :closable="false" class="mb"
-        :title="`将从 ${selected.length} 个知识点按「${form.questionCount} 题」均摊抽题，题库不足的知识点会自动尝试 AI 补题`" />
-      <el-empty v-if="!templates.length && !loadingTpl" description="没有匹配该学科/年级的已上架模板" />
+      <el-alert v-if="selectedBanks.length" type="info" :closable="false" class="mb"
+        :title="`将按模板题型从 ${selectedBanks.length} 个题库抽题（每个玩家开玩时各抽一套 ${form.questionCount} 题），题量不足会自动尝试 AI 补题`" />
+      <el-empty v-if="!templates.length && !loadingTpl" description="没有匹配该学科的已上架模板" />
       <div class="tpl-grid">
         <div v-for="t in templates" :key="t.id" class="tpl-card" :class="{ active: tpl?.id === t.id }"
           @click="tpl = t">
@@ -76,6 +81,7 @@
           </div>
           <div class="tpl-desc">{{ t.description }}</div>
           <div class="tpl-scope">
+            <el-tag v-for="ty in t.questionTypes ?? []" :key="ty" size="small" type="warning">{{ typeLabel(ty) }}</el-tag>
             <el-tag v-for="s in t.allowedSubjects" :key="s" size="small" type="info" class="mr">{{ subjectLabel(s) }}</el-tag>
             <el-tag v-if="t.isOfficial" size="small" type="success">官方</el-tag>
             <el-link type="primary" class="rules-link" @click.stop="router.push(`/templates/market/${t.id}/rules`)">规则</el-link>
@@ -91,9 +97,9 @@
     <!-- Step 3 · 配置并生成 -->
     <el-card v-show="step === 2" shadow="never" class="mt">
       <el-form label-width="110px" style="max-width: 560px">
-        <el-form-item label="知识点">
+        <el-form-item label="题库">
           <div class="kp-tags">
-            <el-tag v-for="k in selected" :key="k.id" size="small">{{ k.name }}</el-tag>
+            <el-tag v-for="b in selectedBanks" :key="b.id" size="small">{{ b.name }}</el-tag>
           </div>
         </el-form-item>
         <el-form-item label="模板">
@@ -111,6 +117,7 @@
         </el-form-item>
         <el-form-item label="题量">
           <el-slider v-model="form.questionCount" :min="5" :max="30" show-input />
+          <span class="hint">每个玩家一局抽到的题数；候选池会快照约 3 倍题目用于动态抽题</span>
         </el-form-item>
         <el-form-item label="可玩次数">
           <el-input-number v-model="form.playLimit" :min="1" :max="20" />
@@ -143,16 +150,15 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '../lib/api'
 import { useDictStore } from '../stores/dict'
-import KnowledgeTree from '../components/KnowledgeTree.vue'
-import type { KpTreeNode } from '../stores/knowledge'
 
 const router = useRouter()
 const dict = useDictStore()
 
 const step = ref(0)
 const subject = ref('')
-const selected = ref<KpTreeNode[]>([])
-const treeRef = ref<InstanceType<typeof KnowledgeTree> | null>(null)
+const banks = ref<BankItem[]>([])
+const selectedBanks = ref<BankItem[]>([])
+const loadingBanks = ref(false)
 const templates = ref<TplItem[]>([])
 const tpl = ref<TplItem | null>(null)
 const loadingTpl = ref(false)
@@ -170,6 +176,16 @@ const genError = ref('')
 const progress = ref(0)
 const stageText = ref('')
 
+type BankItem = {
+  id: number
+  name: string
+  subjectCode: string
+  description: string
+  masteryThreshold: number
+  questionCount: number
+  archivedCount: number
+}
+
 type TplItem = {
   id: number
   code: string
@@ -179,40 +195,57 @@ type TplItem = {
   isOfficial: boolean
   allowedSubjects: string[]
   allowedGrades: string[]
+  questionTypes?: string[] | null
 }
 
-const MAX_KPS = 10
+const MAX_BANKS = 3
 
 onMounted(() => {
-  // 学科单选依赖字典（subjects），进入向导即加载
   dict.load()
 })
-const canNext1 = computed(() => selected.value.length >= 1 && selected.value.length <= MAX_KPS)
-const totalQ = computed(() => selected.value.reduce((s, k) => s + (k.questionCount || 0), 0))
-const firstKp = computed(() => selected.value[0] ?? null)
+
+const canNext1 = computed(() => selectedBanks.value.length >= 1 && selectedBanks.value.length <= MAX_BANKS)
+const totalQ = computed(() => selectedBanks.value.reduce((s, b) => s + availableOf(b), 0))
 const defaultTitle = computed(() =>
-  firstKp.value && tpl.value
-    ? `${firstKp.value.name}${selected.value.length > 1 ? `等${selected.value.length}个知识点` : ''}·${tpl.value.name}`
+  selectedBanks.value.length && tpl.value
+    ? `${selectedBanks.value[0].name}${selectedBanks.value.length > 1 ? `等${selectedBanks.value.length}个题库` : ''}·${tpl.value.name}`
     : '',
 )
 
-/** 切换学科：清空已选（树按 :key 重建，只加载该学科） */
-watch(subject, () => {
-  selected.value = []
-  tpl.value = null
-})
-
-function onCheck(nodes: KpTreeNode[]) {
-  if (nodes.length > MAX_KPS) {
-    ElMessage.warning(`最多选择 ${MAX_KPS} 个知识点`)
-    return // 不更新 selected，下一步按钮保持禁用，提示用户取消
-  }
-  selected.value = nodes
+function availableOf(b: BankItem): number {
+  return Math.max(0, b.questionCount - (b.archivedCount || 0))
 }
 
-function removeKp(k: KpTreeNode) {
-  treeRef.value?.uncheck(k.id)
-  selected.value = selected.value.filter((x) => x.id !== k.id)
+/** 切换学科：清空已选，重新拉题库 */
+watch(subject, async (s) => {
+  selectedBanks.value = []
+  tpl.value = null
+  banks.value = []
+  if (!s) return
+  loadingBanks.value = true
+  try {
+    const r = await api.get<{ items: BankItem[] }>(`/api/banks?subject=${encodeURIComponent(s)}`)
+    banks.value = r.items
+  } finally {
+    loadingBanks.value = false
+  }
+})
+
+function toggleBank(b: BankItem) {
+  const idx = selectedBanks.value.findIndex((x) => x.id === b.id)
+  if (idx >= 0) {
+    selectedBanks.value.splice(idx, 1)
+    return
+  }
+  if (selectedBanks.value.length >= MAX_BANKS) {
+    ElMessage.warning(`最多选择 ${MAX_BANKS} 个题库`)
+    return
+  }
+  if (!availableOf(b)) {
+    ElMessage.warning('该题库没有可用题目（全部已归档或为空）')
+    return
+  }
+  selectedBanks.value.push(b)
 }
 
 function modeLabel(m: string): string {
@@ -225,20 +258,19 @@ function subjectLabel(code: string): string {
   const hit = dict.subjects.find((s) => s.code === code || s.label === code)
   return hit?.label ?? code
 }
+function typeLabel(t: string): string {
+  return ({ single: '单选', multi: '多选', judge: '判断', fill: '填空', matching: '配对', word_order: '排序' } as Record<string, string>)[t] ?? t
+}
 
 watch(step, async (s) => {
   if (s === 1 && subject.value) {
     loadingTpl.value = true
     tpl.value = null
     try {
-      // 按学科取全部上架模板，年级范围在前端与所选知识点求交集
       const r = await api.get<{ items: TplItem[] }>(
         `/api/templates?subject=${encodeURIComponent(subject.value)}`,
       )
-      const grades = [...new Set(selected.value.map((k) => k.grade))]
-      templates.value = r.items.filter(
-        (t) => !t.allowedGrades.length || t.allowedGrades.some((g) => grades.includes(g)),
-      )
+      templates.value = r.items
     } finally {
       loadingTpl.value = false
     }
@@ -246,10 +278,10 @@ watch(step, async (s) => {
 })
 
 const STAGES = [
-  { at: 8, text: '校验知识点与模板…' },
-  { at: 25, text: '从题库抽取可用题目…' },
+  { at: 8, text: '校验题库与模板…' },
+  { at: 25, text: '从题库抽取符合模板题型的候选题…' },
   { at: 55, text: '题量不足时调用 AI 补题（题库优先，不足才补）…' },
-  { at: 80, text: '写入知识点与题目快照…' },
+  { at: 80, text: '写入题库与题目快照…' },
   { at: 93, text: '生成分享码与二维码数据…' },
 ]
 let stageTimer: number | undefined
@@ -284,7 +316,7 @@ async function generate() {
       genMode: string
       aiGenerated: number
     }>('/api/games/create', {
-      kpIds: selected.value.map((k) => k.id),
+      bankIds: selectedBanks.value.map((b) => b.id),
       templateId: tpl.value.id,
       difficulty: form.difficulty,
       questionCount: form.questionCount,
@@ -316,8 +348,8 @@ async function generate() {
 }
 .bar-label { font-size: 13px; font-weight: 600; color: var(--el-text-color-secondary); }
 .step-body { display: flex; gap: 20px; align-items: stretch; }
-.tree-pane { width: 420px; flex-shrink: 0; min-height: 420px; display: flex; flex-direction: column; }
-.kp-pane { flex: 1; display: flex; flex-direction: column; }
+.bank-pane { flex: 1; min-width: 0; }
+.sel-pane { width: 320px; flex-shrink: 0; display: flex; flex-direction: column; }
 .sel-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
 .sel-title { font-weight: 600; color: var(--el-text-color-primary); }
 .sel-title .over { color: var(--el-color-danger); }
@@ -343,6 +375,14 @@ async function generate() {
 .hint { color: var(--el-text-color-secondary); font-size: 12px; }
 .ml { margin-left: 8px; }
 .kp-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.bank-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.bank-card { border: 1px solid var(--el-border-color); border-radius: 8px; padding: 12px; cursor: pointer; transition: all .15s; }
+.bank-card:hover { border-color: var(--el-color-primary-light-5); }
+.bank-card.active { border-color: var(--el-color-primary); box-shadow: 0 0 0 1px var(--el-color-primary) inset; }
+.bank-card.disabled { opacity: 0.55; cursor: not-allowed; }
+.bank-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; }
+.bank-desc { color: var(--el-text-color-secondary); font-size: 12px; min-height: 18px; margin-bottom: 8px; }
+.bank-meta { display: flex; gap: 6px; flex-wrap: wrap; }
 .tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
 .tpl-card { border: 1px solid var(--el-border-color); border-radius: 8px; padding: 14px; cursor: pointer; transition: all .15s; }
 .tpl-card:hover { border-color: var(--el-color-primary-light-5); }

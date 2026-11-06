@@ -24,8 +24,10 @@ function originOf(c: { req: { url: string } }): string {
 gamesRoute.post('/create', async (c) => {
   const body = (await c.req.json().catch(() => null)) as null | {
     kpId?: number
-    /** 多知识点（1–10 个），与 kpId 二选一 */
+    /** 多知识点（1–10 个），旧流程/复习局使用 */
     kpIds?: number[]
+    /** 题库制（1–3 个题库）：优先于 kpIds */
+    bankIds?: number[]
     templateId?: number
     difficulty?: number
     questionCount?: number
@@ -33,15 +35,18 @@ gamesRoute.post('/create', async (c) => {
     allowReplay?: boolean
     title?: string
   }
+  const hasBank = !!body && Array.isArray(body.bankIds) && body.bankIds.length > 0
   const hasKp = !!body && (Number.isFinite(Number(body.kpId)) || (Array.isArray(body.kpIds) && body.kpIds.length > 0))
-  if (!body || !hasKp || !Number.isFinite(Number(body.templateId))) {
-    throw new AppError('VALIDATION_ERROR', '缺少知识点或模板')
+  if (!body || (!hasBank && !hasKp) || !Number.isFinite(Number(body.templateId))) {
+    throw new AppError('VALIDATION_ERROR', '缺少题库或知识点')
   }
   const user = c.get('user') as { id: number }
   const result = await createGame(c.env, user.id, {
-    ...(Array.isArray(body.kpIds) && body.kpIds.length
-      ? { kpIds: body.kpIds.map(Number) }
-      : { kpId: Number(body.kpId) }),
+    ...(hasBank
+      ? { bankIds: body.bankIds!.map(Number) }
+      : Array.isArray(body.kpIds) && body.kpIds.length
+        ? { kpIds: body.kpIds.map(Number) }
+        : { kpId: Number(body.kpId) }),
     templateId: Number(body.templateId),
     difficulty: Number(body.difficulty ?? 2),
     questionCount: Number(body.questionCount ?? 10),
