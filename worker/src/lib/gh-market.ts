@@ -112,11 +112,13 @@ async function fetchContentViaApi(env: Env, relPath: string, asBinary: true): Pr
 async function fetchContentViaApi(env: Env, relPath: string, asBinary = false): Promise<string | ArrayBuffer | null> {
   const url = `https://api.github.com/repos/${MARKET_OWNER}/${MARKET_REPO}/contents/${relPath}?ref=${MARKET_BRANCH}`
   try {
-    const res = await fetchWithTimeout(url, 15_000, {
+    const headers: Record<string, string> = {
       Accept: 'application/vnd.github.raw',
-      Authorization: `Bearer ${env.GITHUB_TOKEN ?? ''}`,
       'User-Agent': 'knowledge-platform',
-    })
+    }
+    // 未配运维 token 时走匿名读取（公开仓库可读，速率 60/h）
+    if (env.GITHUB_TOKEN) headers.Authorization = `Bearer ${env.GITHUB_TOKEN}`
+    const res = await fetchWithTimeout(url, 15_000, headers)
     if (!res.ok) return null
     return asBinary ? await res.arrayBuffer() : await res.text()
   } catch {
@@ -189,14 +191,19 @@ export function ghApi(env: Env): GhApi {
   return ghApiWithToken(requireToken(env))
 }
 
+/** 只读客户端：配了运维 token 就带上（速率 5000/h），没配则匿名（60/h），够审核页刷新 */
+export function ghApiPublic(env: Env): GhApi {
+  return ghApiWithToken(env.GITHUB_TOKEN ?? '')
+}
+
 /** 用任意 token 构造 API 客户端（投稿走用户自己的 token；合并/强刷走平台运维 token） */
 export function ghApiWithToken(token: string): GhApi {
-  const headers = {
-    Authorization: `Bearer ${token}`,
+  const headers: Record<string, string> = {
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
     'User-Agent': 'knowledge-platform',
   }
+  if (token) headers.Authorization = `Bearer ${token}`
   const request = async <T>(method: string, p: string, body?: unknown): Promise<T> => {
     const res = await fetch(`https://api.github.com${p}`, {
       method,
@@ -448,7 +455,7 @@ export type MarketPR = {
 }
 
 export async function listOpenPRs(env: Env): Promise<MarketPR[]> {
-  const api = ghApi(env)
+  const api = ghApiPublic(env)
   const prs = await api.get<
     { number: number; title: string; user: { login: string }; created_at: string; html_url: string; head: { ref: string }; body: string | null }[]
   >(`/repos/${MARKET_OWNER}/${MARKET_REPO}/pulls?state=open&base=${MARKET_BRANCH}&per_page=30`)

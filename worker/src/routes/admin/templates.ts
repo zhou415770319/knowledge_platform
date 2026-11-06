@@ -51,6 +51,12 @@ adminTemplatesRoute.get('/prs', async (c) => {
 adminTemplatesRoute.post('/prs/:number/merge', async (c) => {
   const number = Number(c.req.param('number'))
   if (!number) throw new AppError('VALIDATION_ERROR', '缺少 PR 编号')
+  if (!c.env.GITHUB_TOKEN) {
+    throw new AppError(
+      'MARKET_NO_TOKEN',
+      '站内合并需要服务端配置 GITHUB_TOKEN（wrangler secret put GITHUB_TOKEN）；未配置时请直接到 GitHub 上合并该 PR，合并后约 10 分钟自动上架',
+    )
+  }
   const res = await mergePR(c.env, number)
   if (!res.merged) throw new AppError('MARKET_API_ERROR', 'PR 合并失败（可能存在冲突或已被关闭）')
 
@@ -62,6 +68,12 @@ adminTemplatesRoute.post('/prs/:number/merge', async (c) => {
 adminTemplatesRoute.post('/prs/:number/close', async (c) => {
   const number = Number(c.req.param('number'))
   if (!number) throw new AppError('VALIDATION_ERROR', '缺少 PR 编号')
+  if (!c.env.GITHUB_TOKEN) {
+    throw new AppError(
+      'MARKET_NO_TOKEN',
+      '站内关闭需要服务端配置 GITHUB_TOKEN；未配置时请直接到 GitHub 上关闭该 PR',
+    )
+  }
 
   // 先反查（PR 关闭后就不在 open 列表里了），拿到模板 code 便于把 submitted 记录置为 rejected
   let rejectedCode: string | null = null
