@@ -12,6 +12,7 @@ import { adminPayRoute } from './routes/admin/pay'
 import { knowledgeRoute } from './routes/knowledge'
 import { kpSubmissionsRoute } from './routes/kp-submissions'
 import { questionsRoute } from './routes/questions'
+import { banksRoute } from './routes/banks'
 import { templatesRoute } from './routes/templates'
 import { gamesRoute } from './routes/games'
 import { playRoute } from './routes/play'
@@ -34,6 +35,7 @@ app.route('/api/admin/import', adminImportRoute)
 app.route('/api/knowledge', knowledgeRoute)
 app.route('/api/kp-submissions', kpSubmissionsRoute)
 app.route('/api/questions', questionsRoute)
+app.route('/api/banks', banksRoute)
 app.route('/api/templates', templatesRoute)
 app.route('/api/games', gamesRoute)
 app.route('/api/play', playRoute)

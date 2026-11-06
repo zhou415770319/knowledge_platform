@@ -14,6 +14,8 @@ export const router = createRouter({
       children: [
         { path: 'dashboard', component: () => import('../views/DashboardView.vue'), meta: { title: '首页看板', icon: 'Odometer' } },
         { path: 'knowledge', component: () => import('../views/KnowledgeView.vue'), meta: { title: '知识点管理', icon: 'Collection' } },
+        { path: 'banks', component: () => import('../views/BanksView.vue'), meta: { title: '题库管理', icon: 'Coin' } },
+        { path: 'banks/:id', component: () => import('../views/BankDetailView.vue'), meta: { title: '题库详情', hidden: true } },
         { path: 'questions', component: () => import('../views/PlaceholderView.vue'), meta: { title: '题库', icon: 'EditPen', hidden: true } },
         { path: 'games', component: () => import('../views/GameListView.vue'), meta: { title: '我的游戏', icon: 'Files' } },
         { path: 'games/create', component: () => import('../views/GameCreateView.vue'), meta: { title: '生成游戏', icon: 'MagicStick', hidden: true } },

@@ -28,6 +28,8 @@ const PAGES = [
   ['leaderboard', '/leaderboard'],
   ['admin-ai', '/admin/ai'],
   ['admin-users', '/admin/users'],
+  ['banks', '/banks'],
+  ['bank-detail', '/banks/1'],
   ['subscribe', '/subscribe'],
 ]
 

@@ -112,7 +112,8 @@ export const questions = sqliteTable(
   'questions',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    kpId: integer('kp_id').notNull(),
+    bankId: integer('bank_id').notNull().default(0),
+    kpId: integer('kp_id'), // 归类字段（可空）：题目属于哪个知识点
     type: text('type').notNull(), // single | multi | judge | fill | matching | word_order
     stem: text('stem').notNull(),
     stemHash: text('stem_hash').notNull(),
@@ -120,18 +121,71 @@ export const questions = sqliteTable(
     answer: text('answer').notNull().default(''),
     analysis: text('analysis').notNull().default(''),
     difficulty: integer('difficulty').notNull().default(2), // 1 易 | 2 中 | 3 难
-    source: text('source').notNull().default('bank'), // bank | ai | import
+    source: text('source').notNull().default('bank'), // bank | ai | import | ocr
     useCount: integer('use_count').notNull().default(0),
     lastUsedAt: text('last_used_at'),
     qualityFlag: text('quality_flag'), // review=待抽检
     confidence: real('confidence'),
     createdBy: integer('created_by'),
+    archived: integer('archived').notNull().default(0),
+    archivedAt: text('archived_at'),
     createdAt: ts('created_at'),
   },
   (t) => ({
+    ixBank: index('ix_questions_bank').on(t.bankId),
+    ixBankUse: index('ix_questions_bank_use').on(t.bankId, t.useCount),
     ixKp: index('ix_questions_kp').on(t.kpId),
-    ixKpUse: index('ix_questions_kp_use').on(t.kpId, t.useCount),
   }),
+)
+
+/** 题库（独立实体）：题目挂 bank_id，kp 仅作归类 */
+export const questionBanks = sqliteTable(
+  'question_banks',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    name: text('name').notNull(),
+    subjectCode: text('subject_code').notNull(),
+    gradeCode: text('grade_code').notNull().default(''),
+    description: text('description').notNull().default(''),
+    ownerId: integer('owner_id'),
+    masteryThreshold: integer('mastery_threshold').notNull().default(3), // 0=不归档 | 3/5/10
+    bankCap: integer('bank_cap').notNull().default(500),
+    status: text('status').notNull().default('active'), // active | deleted
+    createdAt: ts('created_at'),
+  },
+  (t) => ({ ixBanksSubject: index('ix_banks_subject').on(t.subjectCode) }),
+)
+
+/** 玩家掌握度：每玩家每题一行；连续答对达标（题库阈值）即对该玩家归档 */
+export const questionMastery = sqliteTable(
+  'question_mastery',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    questionId: integer('question_id').notNull(),
+    playerKey: text('player_key').notNull(), // "u:{userId}" 登录 / "d:{deviceId}" 游客
+    consecutiveCorrect: integer('consecutive_correct').notNull().default(0),
+    archived: integer('archived').notNull().default(0),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => ({
+    uxMasteryQPlayer: uniqueIndex('ux_mastery_q_player').on(t.questionId, t.playerKey),
+    ixMasteryPlayer: index('ix_mastery_player').on(t.playerKey),
+  }),
+)
+
+/** 开玩题目分配：动态抽题模式下每个玩家进入游戏时分到的一套题 */
+export const playSessions = sqliteTable(
+  'play_sessions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    gameId: integer('game_id').notNull(),
+    deviceId: text('device_id').notNull(),
+    userId: integer('user_id'),
+    questionIdsJson: text('question_ids_json').notNull().default('[]'),
+    startedAt: ts('started_at'),
+    finishedAt: text('finished_at'),
+  },
+  (t) => ({ ixSessionsGameDevice: index('ix_sessions_game_device').on(t.gameId, t.deviceId) }),
 )
 
 export const questionUsages = sqliteTable('question_usages', {

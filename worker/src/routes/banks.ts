@@ -1,0 +1,461 @@
+/**
+ * 题库路由（题库制改造 P2）
+ * 题库为独立实体：题目挂 bank_id，kp_id 仅作归类（可空）。
+ * 权限：所有登录用户可查看/使用题库；创建者与管理员可编辑、删除。
+ * GET /api/banks                    列表（含题量/归档统计）
+ * POST /api/banks                   新建
+ * GET /api/banks/:id                详情（含知识点分布统计）
+ * PATCH /api/banks/:id              更新基本信息/归档阈值
+ * DELETE /api/banks/:id             软删除（status=deleted，已生成游戏用快照不受影响）
+ * GET /api/banks/:id/questions      题目分页（含知识点名、当前查看者掌握进度）
+ * POST /api/banks/:id/questions     手动加题（kpId 可空）
+ * PUT /api/banks/:id/questions/:qid 编辑题目
+ * DELETE /api/banks/:id/questions/:qid 删除题目（含错题本联动清理）
+ * PATCH /api/banks/:id/questions/:qid/archive 归档/恢复（教师全局归档）
+ */
+import { Hono } from 'hono'
+import type { AppEnv } from '../types'
+import { requireAuth } from '../middleware/auth'
+import { ok } from '../lib/response'
+import { AppError } from '../lib/errors'
+import { stemHash } from '../lib/hash'
+import { validateQuestion, QUESTION_TYPES } from '../lib/question-validate'
+
+export const banksRoute = new Hono<AppEnv>()
+
+banksRoute.use('*', requireAuth)
+
+type User = { id: number; role: 'admin' | 'creator' }
+
+const nowIso = () => new Date().toISOString()
+
+type BankRow = {
+  id: number
+  name: string
+  subject_code: string
+  grade_code: string
+  description: string
+  owner_id: number | null
+  mastery_threshold: number
+  bank_cap: number
+  status: string
+  created_at: string
+}
+
+async function loadBank(env: AppEnv['Bindings'], id: number): Promise<BankRow> {
+  const row = await env.DB.prepare(`SELECT * FROM question_banks WHERE id = ? AND status = 'active'`)
+    .bind(id)
+    .first<BankRow>()
+  if (!row) throw new AppError('NOT_FOUND', '题库不存在')
+  return row
+}
+
+async function assertBankOwner(c: { env: AppEnv['Bindings']; get: (k: 'user') => User }, bank: BankRow) {
+  const user = c.get('user') as User
+  if (user.role !== 'admin' && bank.owner_id !== user.id) {
+    throw new AppError('FORBIDDEN', '只有题库创建者或管理员可以执行该操作')
+  }
+}
+
+function bankView(b: BankRow, cnt: number, archived: number) {
+  return {
+    id: b.id,
+    name: b.name,
+    subjectCode: b.subject_code,
+    gradeCode: b.grade_code,
+    description: b.description,
+    ownerId: b.owner_id,
+    ownerName: null as string | null, // 由列表查询补充
+    masteryThreshold: b.mastery_threshold,
+    bankCap: b.bank_cap,
+    questionCount: cnt,
+    archivedCount: archived,
+    createdAt: b.created_at,
+  }
+}
+
+/* ------------------------------ 列表 / 新建 ------------------------------ */
+
+banksRoute.get('/', async (c) => {
+  const subject = (c.req.query('subject') || '').trim()
+  const kw = (c.req.query('kw') || '').trim()
+  const where: string[] = ["b.status = 'active'"]
+  const bind: unknown[] = []
+  if (subject) {
+    where.push('b.subject_code = ?')
+    bind.push(subject)
+  }
+  if (kw) {
+    where.push('b.name LIKE ?')
+    bind.push(`%${kw}%`)
+  }
+  const { results } = await c.env.DB.prepare(
+    `SELECT b.*, u.display_name AS owner_name,
+            (SELECT COUNT(*) FROM questions q WHERE q.bank_id = b.id) AS question_count,
+            (SELECT COUNT(*) FROM questions q WHERE q.bank_id = b.id AND q.archived = 1) AS archived_count
+       FROM question_banks b
+       LEFT JOIN users u ON u.id = b.owner_id
+      WHERE ${where.join(' AND ')}
+      ORDER BY b.id DESC`,
+  )
+    .bind(...bind)
+    .all<BankRow & { owner_name: string | null; question_count: number; archived_count: number }>()
+
+  const items = (results ?? []).map((r) => ({
+    ...bankView(r, r.question_count, r.archived_count),
+    ownerName: r.owner_name,
+  }))
+  return ok(c, { items })
+})
+
+banksRoute.post('/', async (c) => {
+  const user = c.get('user') as User
+  const body = (await c.req.json().catch(() => ({}))) as {
+    name?: string
+    subjectCode?: string
+    gradeCode?: string
+    description?: string
+    masteryThreshold?: number
+    bankCap?: number
+  }
+  const name = String(body.name ?? '').trim()
+  const subjectCode = String(body.subjectCode ?? '').trim()
+  if (!name || name.length > 60) throw new AppError('VALIDATION_ERROR', '题库名称必填（60 字以内）')
+  if (!subjectCode) throw new AppError('VALIDATION_ERROR', '请选择学科')
+  const threshold = [0, 3, 5, 10].includes(Number(body.masteryThreshold)) ? Number(body.masteryThreshold) : 3
+  const cap = Math.min(5000, Math.max(50, Number(body.bankCap || 500)))
+
+  const res = await c.env.DB.prepare(
+    `INSERT INTO question_banks (name, subject_code, grade_code, description, owner_id, mastery_threshold, bank_cap, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?)`,
+  )
+    .bind(name, subjectCode, String(body.gradeCode ?? '').trim(), String(body.description ?? '').trim().slice(0, 300), user.id, threshold, cap, nowIso())
+    .run()
+
+  return ok(c, { id: res.meta.last_row_id }, '题库已创建')
+})
+
+/* ------------------------------ 详情 / 更新 / 删除 ------------------------------ */
+
+banksRoute.get('/:id', async (c) => {
+  const id = Number(c.req.param('id'))
+  const bank = await loadBank(c.env, id)
+
+  // 知识点分布（题目归类统计）
+  const { results: kpDist } = await c.env.DB.prepare(
+    `SELECT q.kp_id AS kpId, kp.name AS kpName, COUNT(*) AS cnt
+       FROM questions q
+       LEFT JOIN knowledge_points kp ON kp.id = q.kp_id
+      WHERE q.bank_id = ? AND q.kp_id IS NOT NULL
+      GROUP BY q.kp_id
+      ORDER BY cnt DESC`,
+  )
+    .bind(id)
+    .all<{ kpId: number; kpName: string | null; cnt: number }>()
+  const unclassified = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM questions WHERE bank_id = ? AND kp_id IS NULL`,
+  )
+    .bind(id)
+    .first<{ n: number }>()
+
+  const total = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM questions WHERE bank_id = ?`).bind(id).first<{ n: number }>()
+  const archived = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM questions WHERE bank_id = ? AND archived = 1`,
+  )
+    .bind(id)
+    .first<{ n: number }>()
+
+  const owner = bank.owner_id
+    ? await c.env.DB.prepare(`SELECT display_name FROM users WHERE id = ?`).bind(bank.owner_id).first<{ display_name: string }>()
+    : null
+
+  return ok(c, {
+    ...bankView(bank, total?.n ?? 0, archived?.n ?? 0),
+    ownerName: owner?.display_name ?? null,
+    kpDistribution: (kpDist ?? []).map((r) => ({ kpId: r.kpId, kpName: r.kpName ?? '未知知识点', count: r.cnt })),
+    unclassifiedCount: unclassified?.n ?? 0,
+  })
+})
+
+banksRoute.patch('/:id', async (c) => {
+  const id = Number(c.req.param('id'))
+  const bank = await loadBank(c.env, id)
+  await assertBankOwner(c, bank)
+
+  const body = (await c.req.json().catch(() => ({}))) as {
+    name?: string
+    description?: string
+    gradeCode?: string
+    masteryThreshold?: number
+    bankCap?: number
+  }
+  const name = body.name === undefined ? bank.name : String(body.name).trim()
+  if (!name || name.length > 60) throw new AppError('VALIDATION_ERROR', '题库名称必填（60 字以内）')
+  const threshold =
+    body.masteryThreshold === undefined ? bank.mastery_threshold : Number(body.masteryThreshold)
+  if (![0, 3, 5, 10].includes(threshold)) throw new AppError('VALIDATION_ERROR', '归档阈值只能是 0/3/5/10')
+  const cap = body.bankCap === undefined ? bank.bank_cap : Math.min(5000, Math.max(50, Number(body.bankCap)))
+
+  await c.env.DB.prepare(
+    `UPDATE question_banks SET name = ?, description = ?, grade_code = ?, mastery_threshold = ?, bank_cap = ? WHERE id = ?`,
+  )
+    .bind(name, body.description === undefined ? bank.description : String(body.description).trim().slice(0, 300),
+      body.gradeCode === undefined ? bank.grade_code : String(body.gradeCode).trim(), threshold, cap, id)
+    .run()
+
+  return ok(c, { id }, '已保存')
+})
+
+banksRoute.delete('/:id', async (c) => {
+  const id = Number(c.req.param('id'))
+  const bank = await loadBank(c.env, id)
+  await assertBankOwner(c, bank)
+  // 软删除：题目保留在库中（已生成游戏使用快照，不受影响），新游戏不可再选该题库
+  await c.env.DB.prepare(`UPDATE question_banks SET status = 'deleted' WHERE id = ?`).bind(id).run()
+  return ok(c, { id }, '题库已删除（题目与历史游戏不受影响，新游戏不再可选）')
+})
+
+/* ------------------------------ 题目管理 ------------------------------ */
+
+type QRow = {
+  id: number
+  bank_id: number
+  kp_id: number | null
+  type: string
+  stem: string
+  stem_hash: string
+  options_json: string
+  answer: string
+  analysis: string
+  difficulty: number
+  source: string
+  use_count: number
+  last_used_at: string | null
+  quality_flag: string | null
+  confidence: number | null
+  archived: number
+  archived_at: string | null
+  created_at: string
+  kp_name?: string | null
+  my_consecutive?: number | null
+  my_archived?: number | null
+}
+
+function qView(r: QRow) {
+  let options: unknown[] = []
+  try {
+    options = JSON.parse(r.options_json || '[]')
+  } catch {
+    options = []
+  }
+  return {
+    id: r.id,
+    bankId: r.bank_id,
+    kpId: r.kp_id,
+    kpName: r.kp_name ?? null,
+    type: r.type,
+    stem: r.stem,
+    options,
+    answer: r.answer,
+    analysis: r.analysis,
+    difficulty: r.difficulty,
+    source: r.source,
+    useCount: r.use_count,
+    lastUsedAt: r.last_used_at,
+    qualityFlag: r.quality_flag,
+    confidence: r.confidence,
+    archived: !!r.archived,
+    archivedAt: r.archived_at,
+    myConsecutive: r.my_consecutive ?? 0,
+    myArchived: !!r.my_archived,
+    createdAt: r.created_at,
+  }
+}
+
+banksRoute.get('/:id/questions', async (c) => {
+  const id = Number(c.req.param('id'))
+  await loadBank(c.env, id)
+  const user = c.get('user') as User
+  const playerKey = `u:${user.id}`
+
+  const page = Math.max(1, Number(c.req.query('page') || 1))
+  const pageSize = Math.min(100, Math.max(1, Number(c.req.query('pageSize') || 20)))
+  const kpId = Number(c.req.query('kpId') || 0)
+  const difficulty = Number(c.req.query('difficulty') || 0)
+  const source = (c.req.query('source') || '').trim()
+  const kw = (c.req.query('kw') || '').trim()
+  const archived = c.req.query('archived') // ''=全部 '0'=未归档 '1'=已归档
+
+  const where: string[] = ['q.bank_id = ?']
+  const bind: unknown[] = [id]
+  if (kpId) {
+    where.push('q.kp_id = ?')
+    bind.push(kpId)
+  }
+  if (difficulty >= 1 && difficulty <= 3) {
+    where.push('q.difficulty = ?')
+    bind.push(difficulty)
+  }
+  if (source && ['bank', 'ai', 'import', 'ocr'].includes(source)) {
+    where.push('q.source = ?')
+    bind.push(source)
+  }
+  if (kw) {
+    where.push('(q.stem LIKE ? OR q.analysis LIKE ?)')
+    bind.push(`%${kw}%`, `%${kw}%`)
+  }
+  if (archived === '0' || archived === '1') {
+    where.push('q.archived = ?')
+    bind.push(Number(archived))
+  }
+  const whereSql = where.join(' AND ')
+
+  const total = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM questions q WHERE ${whereSql}`).bind(...bind).first<{ n: number }>())!.n
+  const { results } = await c.env.DB.prepare(
+    `SELECT q.*, kp.name AS kp_name, m.consecutive_correct AS my_consecutive, m.archived AS my_archived
+       FROM questions q
+       LEFT JOIN knowledge_points kp ON kp.id = q.kp_id
+       LEFT JOIN question_mastery m ON m.question_id = q.id AND m.player_key = ?
+      WHERE ${whereSql}
+      ORDER BY q.archived ASC, q.id DESC
+      LIMIT ? OFFSET ?`,
+  )
+    .bind(playerKey, ...bind, pageSize, (page - 1) * pageSize)
+    .all<QRow>()
+
+  return ok(c, { items: (results ?? []).map(qView), page, pageSize, total })
+})
+
+type QuestionBody = {
+  kpId?: number | null
+  type?: string
+  stem?: string
+  options?: { key: string; text: string }[]
+  answer?: string
+  analysis?: string
+  difficulty?: number
+}
+
+async function normalizeAndValidate(body: QuestionBody) {
+  const q = {
+    type: String(body.type ?? 'single'),
+    stem: String(body.stem ?? ''),
+    options: Array.isArray(body.options) ? body.options : [],
+    answer: String(body.answer ?? ''),
+    analysis: String(body.analysis ?? ''),
+    difficulty: Number(body.difficulty ?? 2),
+  }
+  if (!QUESTION_TYPES.includes(q.type as never)) throw new AppError('VALIDATION_ERROR', `未知题型：${q.type}`)
+  const v = validateQuestion(q)
+  if (!v.ok) throw new AppError('VALIDATION_ERROR', v.reason)
+  q.options = q.options.map((o, i) => ({ key: (o.key || String.fromCharCode(65 + i)).trim().toUpperCase(), text: String(o.text ?? '').trim() }))
+  return q
+}
+
+/** 题库内题干查重 */
+async function dupInBank(env: AppEnv['Bindings'], bankId: number, hash: string, excludeId = 0): Promise<boolean> {
+  const row = await env.DB.prepare(
+    `SELECT id FROM questions WHERE bank_id = ? AND stem_hash = ? AND id != ? LIMIT 1`,
+  )
+    .bind(bankId, hash, excludeId)
+    .first()
+  return !!row
+}
+
+async function assertKpExists(env: AppEnv['Bindings'], kpId: number | null | undefined): Promise<number | null> {
+  if (!kpId) return null
+  const row = await env.DB.prepare(`SELECT id FROM knowledge_points WHERE id = ?`).bind(kpId).first()
+  if (!row) throw new AppError('NOT_FOUND', '知识点不存在')
+  return kpId
+}
+
+banksRoute.post('/:id/questions', async (c) => {
+  const id = Number(c.req.param('id'))
+  const bank = await loadBank(c.env, id)
+  const user = c.get('user') as User
+  const body = (await c.req.json().catch(() => ({}))) as QuestionBody
+
+  const q = await normalizeAndValidate(body)
+  const kpId = await assertKpExists(c.env, body.kpId ? Number(body.kpId) : null)
+  const hash = stemHash(q.stem)
+  if (await dupInBank(c.env, id, hash)) throw new AppError('CONFLICT', '该题库下已存在相同题干的题目')
+
+  const cnt = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM questions WHERE bank_id = ?`).bind(id).first<{ n: number }>()
+  if ((cnt?.n ?? 0) >= bank.bank_cap) throw new AppError('VALIDATION_ERROR', `题库已达上限 ${bank.bank_cap} 题`)
+
+  const res = await c.env.DB.prepare(
+    `INSERT INTO questions (bank_id, kp_id, type, stem, stem_hash, options_json, answer, analysis, difficulty, source, use_count, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'bank', 0, ?, ?)`,
+  )
+    .bind(id, kpId, q.type, q.stem.trim(), hash, JSON.stringify(q.options), q.answer.trim(), q.analysis.trim(), q.difficulty, user.id, nowIso())
+    .run()
+
+  return ok(c, { id: res.meta.last_row_id }, '题目已加入题库')
+})
+
+async function loadBankQuestion(env: AppEnv['Bindings'], bankId: number, qid: number): Promise<QRow> {
+  const row = await env.DB.prepare(`SELECT * FROM questions WHERE id = ? AND bank_id = ?`)
+    .bind(qid, bankId)
+    .first<QRow>()
+  if (!row) throw new AppError('NOT_FOUND', '题目不存在')
+  return row
+}
+
+banksRoute.put('/:id/questions/:qid', async (c) => {
+  const id = Number(c.req.param('id'))
+  const bank = await loadBank(c.env, id)
+  await assertBankOwner(c, bank)
+  const qid = Number(c.req.param('qid'))
+  const row = await loadBankQuestion(c.env, id, qid)
+  const body = (await c.req.json().catch(() => ({}))) as QuestionBody
+
+  const q = await normalizeAndValidate({
+    type: body.type ?? row.type,
+    stem: body.stem ?? row.stem,
+    options: body.options ?? (JSON.parse(row.options_json || '[]') as { key: string; text: string }[]),
+    answer: body.answer ?? row.answer,
+    analysis: body.analysis ?? row.analysis,
+    difficulty: body.difficulty ?? row.difficulty,
+  })
+  const kpId = body.kpId === undefined ? row.kp_id : await assertKpExists(c.env, body.kpId ? Number(body.kpId) : null)
+
+  const hash = stemHash(q.stem)
+  if (hash !== row.stem_hash && (await dupInBank(c.env, id, hash, qid))) {
+    throw new AppError('CONFLICT', '该题库下已存在相同题干的题目')
+  }
+
+  await c.env.DB.prepare(
+    `UPDATE questions SET kp_id = ?, type = ?, stem = ?, stem_hash = ?, options_json = ?, answer = ?, analysis = ?, difficulty = ? WHERE id = ?`,
+  )
+    .bind(kpId, q.type, q.stem.trim(), hash, JSON.stringify(q.options), q.answer.trim(), q.analysis.trim(), q.difficulty, qid)
+    .run()
+
+  return ok(c, { id: qid }, '已保存')
+})
+
+banksRoute.delete('/:id/questions/:qid', async (c) => {
+  const id = Number(c.req.param('id'))
+  const bank = await loadBank(c.env, id)
+  await assertBankOwner(c, bank)
+  const qid = Number(c.req.param('qid'))
+  await loadBankQuestion(c.env, id, qid)
+  // 已被游戏使用的题目仍可删（游戏引用的是快照）；错题本联动清理
+  await c.env.DB.prepare(`DELETE FROM questions WHERE id = ?`).bind(qid).run()
+  await c.env.DB.prepare(`DELETE FROM wrong_book WHERE question_id = ?`).bind(qid).run()
+  await c.env.DB.prepare(`DELETE FROM question_mastery WHERE question_id = ?`).bind(qid).run()
+  return ok(c, { id: qid }, '已删除')
+})
+
+/** 教师全局归档 / 恢复（区别于按玩家的自动归档） */
+banksRoute.patch('/:id/questions/:qid/archive', async (c) => {
+  const id = Number(c.req.param('id'))
+  const bank = await loadBank(c.env, id)
+  await assertBankOwner(c, bank)
+  const qid = Number(c.req.param('qid'))
+  const body = (await c.req.json().catch(() => ({}))) as { archived?: boolean }
+  const archived = body.archived === false ? 0 : 1
+  await c.env.DB.prepare(`UPDATE questions SET archived = ?, archived_at = ? WHERE id = ? AND bank_id = ?`)
+    .bind(archived, archived ? nowIso() : null, qid, id)
+    .run()
+  return ok(c, { id: qid, archived: !!archived }, archived ? '已归档（新游戏不再抽到）' : '已恢复')
+})
