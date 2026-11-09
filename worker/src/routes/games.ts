@@ -7,6 +7,7 @@ import type { AppEnv } from '../types'
 import { requireAuth } from '../middleware/auth'
 import { ok } from '../lib/response'
 import { AppError } from '../lib/errors'
+import { KP_NAME_SQL } from '../lib/sql-snippets'
 import { createGame } from '../services/game-create'
 
 export const gamesRoute = new Hono<AppEnv>()
@@ -67,12 +68,12 @@ gamesRoute.get('/', async (c) => {
     `SELECT g.id, g.title, g.share_code, g.difficulty, g.question_count, g.play_limit, g.allow_replay,
             g.gen_mode, g.status, g.created_at,
             t.name AS template_name, t.code AS template_code, t.mode AS template_mode,
-            k.name AS kp_name,
+            ${KP_NAME_SQL} AS kp_name,
             (SELECT COUNT(*) FROM game_attempts a WHERE a.game_id = g.id AND a.duplicate = 0) AS played_total,
             (SELECT COUNT(DISTINCT a.device_id) FROM game_attempts a WHERE a.game_id = g.id AND a.duplicate = 0) AS players
        FROM games g
        JOIN templates t ON t.id = g.template_id
-       JOIN knowledge_points k ON k.id = g.kp_id
+       LEFT JOIN knowledge_points k ON k.id = g.kp_id
       WHERE g.created_by = ? AND g.status != 'deleted'
       ORDER BY g.id DESC LIMIT ? OFFSET ?`,
   )
@@ -90,10 +91,10 @@ gamesRoute.get('/:id', async (c) => {
   const id = Number(c.req.param('id'))
   const g = await c.env.DB.prepare(
     `SELECT g.*, t.name AS template_name, t.code AS template_code, t.mode AS template_mode, t.entry_path,
-            k.name AS kp_name
+            ${KP_NAME_SQL} AS kp_name
        FROM games g
        JOIN templates t ON t.id = g.template_id
-       JOIN knowledge_points k ON k.id = g.kp_id
+       LEFT JOIN knowledge_points k ON k.id = g.kp_id
       WHERE g.id = ? AND g.created_by = ? AND g.status != 'deleted'`,
   )
     .bind(id, user.id)

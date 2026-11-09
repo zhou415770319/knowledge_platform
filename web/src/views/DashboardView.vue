@@ -81,7 +81,7 @@
       <el-empty v-else-if="!recentItems.length" description="还没有游戏，去生成一个吧" />
       <el-table v-else :data="recentItems" stripe size="small">
         <el-table-column prop="title" label="标题" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="kp_name" label="知识点" width="140" show-overflow-tooltip />
+        <el-table-column prop="kp_name" label="知识点/题库" width="140" show-overflow-tooltip />
         <el-table-column prop="template_name" label="模板" width="130" show-overflow-tooltip />
         <el-table-column label="游玩" width="70" align="center">
           <template #default="{ row }">{{ row.played_total }}/{{ row.play_limit }}</template>

@@ -9,6 +9,7 @@ import { Hono } from 'hono'
 import type { AppEnv } from '../types'
 import { requireAuth } from '../middleware/auth'
 import { ok } from '../lib/response'
+import { KP_NAME_SQL, SUBJECT_SQL } from '../lib/sql-snippets'
 
 export const dashboardRoute = new Hono<AppEnv>()
 
@@ -50,12 +51,13 @@ dashboardRoute.get('/stats', async (c) => {
   const kpCount = (shared[0].results?.[0] as { n?: number } | undefined)?.n ?? 0
   const questionCount = (shared[1].results?.[0] as { n?: number } | undefined)?.n ?? 0
 
-  // 学科分布：按游戏关联知识点的学科统计
+  // 学科分布：按游戏关联知识点/题库的学科统计（题库制无 kp_id，回退快照里的题库学科）
+  // GROUP BY 必须重复完整表达式——按别名分组会退化为按 k.subject，NULL 组与题库组会拆成两行同名学科
   const dist = await c.env.DB.prepare(
-    `SELECT k.subject AS subject, COUNT(*) AS n
-       FROM games g JOIN knowledge_points k ON k.id = g.kp_id
+    `SELECT ${SUBJECT_SQL} AS subject, COUNT(*) AS n
+       FROM games g LEFT JOIN knowledge_points k ON k.id = g.kp_id
       WHERE g.status != 'deleted' ${scope}
-      GROUP BY k.subject ORDER BY n DESC`,
+      GROUP BY ${SUBJECT_SQL} ORDER BY n DESC`,
   )
     .bind(...bind)
     .all<{ subject: string; n: number }>()
@@ -79,12 +81,12 @@ dashboardRoute.get('/recent-games', async (c) => {
 
   const { results } = await c.env.DB.prepare(
     `SELECT g.id, g.title, g.share_code, g.question_count, g.play_limit, g.created_at,
-            t.name AS template_name, k.name AS kp_name,
+            t.name AS template_name, ${KP_NAME_SQL} AS kp_name,
             (SELECT COUNT(*) FROM game_attempts a WHERE a.game_id = g.id AND a.duplicate = 0) AS played_total,
             (SELECT COUNT(DISTINCT a.device_id) FROM game_attempts a WHERE a.game_id = g.id AND a.duplicate = 0) AS players
        FROM games g
        JOIN templates t ON t.id = g.template_id
-       JOIN knowledge_points k ON k.id = g.kp_id
+       LEFT JOIN knowledge_points k ON k.id = g.kp_id
       WHERE g.status != 'deleted' ${scope}
       ORDER BY g.id DESC LIMIT 8`,
   )

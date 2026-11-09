@@ -9,6 +9,7 @@ import { Hono } from 'hono'
 import type { AppEnv } from '../types'
 import { ok } from '../lib/response'
 import { AppError } from '../lib/errors'
+import { KP_NAME_SQL } from '../lib/sql-snippets'
 import { createGame } from '../services/game-create'
 
 export const historyRoute = new Hono<AppEnv>()
@@ -28,11 +29,11 @@ historyRoute.get('/history', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT a.id, a.game_id, a.score, a.total, a.duration_ms, a.abnormal, a.created_at,
             g.title AS game_title, g.share_code,
-            t.name AS template_name, k.name AS kp_name
+            t.name AS template_name, ${KP_NAME_SQL} AS kp_name
        FROM game_attempts a
        JOIN games g ON g.id = a.game_id AND g.status != 'deleted'
        JOIN templates t ON t.id = g.template_id
-       JOIN knowledge_points k ON k.id = g.kp_id
+       LEFT JOIN knowledge_points k ON k.id = g.kp_id
       WHERE a.device_id = ? AND a.duplicate = 0
       ORDER BY a.id DESC LIMIT ? OFFSET ?`,
   ).bind(deviceId, size, offset).all()
@@ -61,11 +62,12 @@ historyRoute.get('/wrongbook', async (c) => {
   const masteredSql = mastered === '0' ? 'AND w.mastered = 0' : mastered === '1' ? 'AND w.mastered = 1' : ''
   const { results } = await c.env.DB.prepare(
     `SELECT w.id, w.question_id, w.my_answer, w.wrong_count, w.last_wrong_at, w.mastered,
-            q.type, q.stem, q.options_json, q.answer, q.analysis, q.kp_id,
-            k.name AS kp_name, g.title AS game_title
+            q.type, q.stem, q.options_json, q.answer, q.analysis, q.kp_id, q.bank_id,
+            COALESCE(k.name, b.name, '题库错题') AS kp_name, g.title AS game_title
        FROM wrong_book w
        JOIN questions q ON q.id = w.question_id
-       JOIN knowledge_points k ON k.id = w.kp_id
+       LEFT JOIN knowledge_points k ON k.id = w.kp_id
+       LEFT JOIN question_banks b ON b.id = q.bank_id
        JOIN games g ON g.id = w.game_id
       WHERE w.device_id = ? ${masteredSql}
       ORDER BY w.last_wrong_at DESC`,

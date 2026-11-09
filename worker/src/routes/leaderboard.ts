@@ -8,6 +8,7 @@ import { Hono } from 'hono'
 import type { AppEnv } from '../types'
 import { ok } from '../lib/response'
 import { AppError } from '../lib/errors'
+import { KP_NAME_SQL } from '../lib/sql-snippets'
 
 export const leaderboardRoute = new Hono<AppEnv>()
 
@@ -27,8 +28,8 @@ leaderboardRoute.get('/:gameId', async (c) => {
   const myDeviceId = (c.req.query('deviceId') || '').trim()
 
   const game = await c.env.DB.prepare(
-    `SELECT g.id, g.title, g.question_count, g.status, k.name AS kp_name
-       FROM games g JOIN knowledge_points k ON k.id = g.kp_id
+    `SELECT g.id, g.title, g.question_count, g.status, ${KP_NAME_SQL} AS kp_name
+       FROM games g LEFT JOIN knowledge_points k ON k.id = g.kp_id
       WHERE g.id = ? AND g.status != 'deleted'`,
   ).bind(gameId).first<{ id: number; title: string; question_count: number; status: string; kp_name: string }>()
   if (!game) throw new AppError('NOT_FOUND', '游戏不存在')

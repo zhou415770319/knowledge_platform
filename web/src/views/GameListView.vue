@@ -10,7 +10,7 @@
 
       <el-table :data="items" v-loading="loading" stripe>
         <el-table-column prop="title" label="标题" min-width="180" show-overflow-tooltip />
-        <el-table-column label="知识点" width="140" show-overflow-tooltip>
+        <el-table-column label="知识点/题库" width="140" show-overflow-tooltip>
           <template #default="{ row }">{{ row.kp_name }}</template>
         </el-table-column>
         <el-table-column label="模板" width="130">
