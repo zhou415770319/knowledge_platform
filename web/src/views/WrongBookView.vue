@@ -11,13 +11,13 @@
               <el-radio-button value="">全部</el-radio-button>
             </el-radio-group>
             <el-button
-              v-if="selectedKps.length"
+              v-if="selectedGroups.length"
               type="primary"
               size="small"
               :loading="reviewing"
               @click="startReview"
             >
-              复习这 {{ selectedKps.length }} 个知识点
+              复习这 {{ selectedGroups.length }} 组错题
             </el-button>
           </div>
         </div>
@@ -26,14 +26,15 @@
       <div v-loading="loading">
         <el-empty v-if="!groups.length" description="没有错题，继续保持！" />
 
-        <div v-for="g in groups" :key="g.kpId" class="kp-group">
+        <div v-for="g in groups" :key="g.groupId" class="kp-group">
           <div class="kp-head">
             <el-checkbox
-              :model-value="selectedKps.includes(g.kpId)"
-              :disabled="masteredFilter === '1'"
-              @change="toggleKp(g.kpId)"
+              :model-value="selectedGroups.includes(g.groupId)"
+              :disabled="masteredFilter === '1' || g.refId <= 0"
+              @change="toggleGroup(g.groupId)"
             >
               <b>{{ g.kpName }}</b>
+              <el-tag v-if="g.kind === 'bank'" size="small" type="info" class="ml">题库</el-tag>
               <el-tag size="small" type="danger" class="ml">{{ g.items.length }} 题</el-tag>
             </el-checkbox>
           </div>
@@ -75,7 +76,7 @@ const unmasteredTotal = ref(0)
 const masteredFilter = ref('0')
 const loading = ref(false)
 const reviewing = ref(false)
-const selectedKps = ref<number[]>([])
+const selectedGroups = ref<string[]>([])
 
 type Item = {
   id: number
@@ -91,12 +92,20 @@ type Item = {
   mastered: boolean
   gameTitle: string
 }
-type Group = { kpId: number; kpName: string; items: Item[] }
+type Group = {
+  /** `kp:{id}` 或 `bank:{id}`，同组内错题按此聚合 */
+  groupId: string
+  kind: 'kp' | 'bank'
+  refId: number
+  kpId: number
+  kpName: string
+  items: Item[]
+}
 
 onMounted(load)
 
 async function load() {
-  selectedKps.value = []
+  selectedGroups.value = []
   loading.value = true
   try {
     const deviceId = await getDeviceId()
@@ -110,10 +119,10 @@ async function load() {
   }
 }
 
-function toggleKp(kpId: number) {
-  const i = selectedKps.value.indexOf(kpId)
-  if (i >= 0) selectedKps.value.splice(i, 1)
-  else selectedKps.value.push(kpId)
+function toggleGroup(groupId: string) {
+  const i = selectedGroups.value.indexOf(groupId)
+  if (i >= 0) selectedGroups.value.splice(i, 1)
+  else selectedGroups.value.push(groupId)
 }
 
 async function markMastered(it: Item, g: Group, mastered = true) {
@@ -124,17 +133,24 @@ async function markMastered(it: Item, g: Group, mastered = true) {
   else load()
 }
 
-/** 复习这些知识点：排除原错题生成新游戏（不重播旧题干），直接进入第一局 */
+/** 复习选中分组：排除原错题生成新游戏（不重播旧题干），直接进入第一局 */
 async function startReview() {
   reviewing.value = true
   try {
     const deviceId = await getDeviceId()
+    const targets = groups.value
+      .filter((g) => selectedGroups.value.includes(g.groupId) && g.refId > 0)
+      .map((g) => ({ kind: g.kind, refId: g.refId }))
+    if (!targets.length) {
+      ElMessage.warning('请先选择要复习的知识点或题库')
+      return
+    }
     // 模板取 quiz-rush（复习以刷题为主）
     const tpls = await api.get<{ items: Array<{ id: number; code: string }> }>('/api/templates')
     const quiz = tpls.items.find((t) => t.code === 'quiz-rush') ?? tpls.items[0]
     const r = await api.post<{ games: Array<{ gameId: number; shareCode: string; kpName: string }> }>(
       '/api/history/review',
-      { deviceId, kpIds: selectedKps.value, templateId: quiz.id, questionCount: 10, playLimit: 1 },
+      { deviceId, targets, templateId: quiz.id, questionCount: 10, playLimit: 1 },
     )
     ElMessage.success(`已生成 ${r.games.length} 个复习游戏`)
     router.push(`/s/${r.games[0].shareCode}`)

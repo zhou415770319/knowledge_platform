@@ -62,7 +62,7 @@ historyRoute.get('/wrongbook', async (c) => {
   const masteredSql = mastered === '0' ? 'AND w.mastered = 0' : mastered === '1' ? 'AND w.mastered = 1' : ''
   const { results } = await c.env.DB.prepare(
     `SELECT w.id, w.question_id, w.my_answer, w.wrong_count, w.last_wrong_at, w.mastered,
-            q.type, q.stem, q.options_json, q.answer, q.analysis, q.kp_id, q.bank_id,
+            q.type, q.stem, q.options_json, q.answer, q.analysis, w.kp_id, q.bank_id,
             COALESCE(k.name, b.name, '题库错题') AS kp_name, g.title AS game_title
        FROM wrong_book w
        JOIN questions q ON q.id = w.question_id
@@ -73,14 +73,19 @@ historyRoute.get('/wrongbook', async (c) => {
       ORDER BY w.last_wrong_at DESC`,
   ).bind(deviceId).all<Record<string, unknown>>()
 
-  // 按 kp 分组
-  const groups = new Map<number, { kpId: number; kpName: string; items: unknown[] }>()
+  // 分组：知识点制按 kp_id；题库制错题 kp_id=0，回落到题目所属题库（bank_id）
+  type GroupOut = { groupId: string; kind: 'kp' | 'bank'; refId: number; kpId: number; kpName: string; items: unknown[] }
+  const groups = new Map<string, GroupOut>()
   for (const r of results ?? []) {
-    const kpId = Number(r.kp_id)
-    let g = groups.get(kpId)
+    const kpId = Number(r.kp_id) || 0
+    const bankId = Number(r.bank_id) || 0
+    const kind: 'kp' | 'bank' = kpId > 0 ? 'kp' : 'bank'
+    const refId = kind === 'kp' ? kpId : bankId
+    const groupId = `${kind}:${refId}`
+    let g = groups.get(groupId)
     if (!g) {
-      g = { kpId, kpName: String(r.kp_name), items: [] }
-      groups.set(kpId, g)
+      g = { groupId, kind, refId, kpId, kpName: String(r.kp_name), items: [] }
+      groups.set(groupId, g)
     }
     let options: unknown = []
     try { options = JSON.parse(String(r.options_json || '[]')) } catch { /* ignore */ }
@@ -126,48 +131,84 @@ historyRoute.post('/wrongbook/:id/mastered', async (c) => {
 historyRoute.post('/history/review', async (c) => {
   const body = (await c.req.json().catch(() => null)) as null | {
     deviceId?: string
+    /** 复习目标：知识点（kp）或题库（bank），顺序保留、上限 5 */
+    targets?: { kind?: string; refId?: number }[]
+    /** 兼容旧调用：仅知识点 */
     kpIds?: number[]
     templateId?: number
     questionCount?: number
     playLimit?: number
   }
   const deviceId = requireDeviceId(body?.deviceId)
-  const kpIds = (body?.kpIds ?? []).map(Number).filter((n) => Number.isFinite(n) && n > 0)
-  if (!kpIds.length) throw new AppError('VALIDATION_ERROR', '请选择要复习的知识点')
   if (!body?.templateId) throw new AppError('VALIDATION_ERROR', '请选择游戏模板')
+  const templateId = Number(body.templateId)
+  const questionCount = Number(body.questionCount ?? 10)
+  const playLimit = Number(body.playLimit ?? 1)
 
-  const games: { kpId: number; kpName: string; gameId: number; shareCode: string; shareUrl: string }[] = []
-  for (const kpId of kpIds.slice(0, 5)) {
-    // 本设备该 kp 的未掌握错题（原错题不重播）
-    const wrong = await c.env.DB.prepare(
-      `SELECT DISTINCT w.question_id
-         FROM wrong_book w JOIN questions q ON q.id = w.question_id
-        WHERE w.device_id = ? AND w.kp_id = ? AND w.mastered = 0`,
-    ).bind(deviceId, kpId).all<{ question_id: number }>()
+  const targets: { kind: 'kp' | 'bank'; refId: number }[] = []
+  const seen = new Set<string>()
+  const pushTarget = (kind: 'kp' | 'bank', refId: number) => {
+    const key = `${kind}:${refId}`
+    if (!(refId > 0) || seen.has(key)) return
+    seen.add(key)
+    targets.push({ kind, refId })
+  }
+  for (const t of body.targets ?? []) {
+    const kind = t?.kind === 'bank' ? 'bank' : t?.kind === 'kp' ? 'kp' : null
+    if (kind) pushTarget(kind, Number(t?.refId))
+  }
+  for (const id of body.kpIds ?? []) pushTarget('kp', Number(id))
+  if (!targets.length) throw new AppError('VALIDATION_ERROR', '请选择要复习的知识点或题库')
+
+  type ReviewGame = {
+    groupId: string
+    kind: 'kp' | 'bank'
+    refId: number
+    kpId: number
+    kpName: string
+    gameId: number
+    shareCode: string
+    shareUrl: string
+  }
+  const games: ReviewGame[] = []
+  const origin = new URL(c.req.url).origin
+
+  for (const t of targets.slice(0, 5)) {
+    // 本设备该目标下的未掌握错题（原错题不重播，换同类新题）
+    const wrong = t.kind === 'kp'
+      ? await c.env.DB.prepare(
+          `SELECT DISTINCT w.question_id FROM wrong_book w
+            WHERE w.device_id = ? AND w.kp_id = ? AND w.mastered = 0`,
+        ).bind(deviceId, t.refId).all<{ question_id: number }>()
+      : await c.env.DB.prepare(
+          `SELECT DISTINCT w.question_id FROM wrong_book w JOIN questions q ON q.id = w.question_id
+            WHERE w.device_id = ? AND q.bank_id = ? AND w.mastered = 0`,
+        ).bind(deviceId, t.refId).all<{ question_id: number }>()
     const excludeIds = (wrong.results ?? []).map((r) => r.question_id)
 
-    const kpName = (
-      await c.env.DB.prepare(`SELECT name FROM knowledge_points WHERE id = ?`).bind(kpId).first<{ name: string }>()
-    )?.name
-    if (!kpName) continue
+    const name = t.kind === 'kp'
+      ? (await c.env.DB.prepare(`SELECT name FROM knowledge_points WHERE id = ?`).bind(t.refId).first<{ name: string }>())?.name
+      : (await c.env.DB.prepare(`SELECT name FROM question_banks WHERE id = ? AND status = 'active'`).bind(t.refId).first<{ name: string }>())?.name
+    if (!name) continue
 
-    const result = await createGame(c.env, 0, {
-      kpId,
-      templateId: Number(body.templateId),
-      difficulty: 2,
-      questionCount: Number(body.questionCount ?? 10),
-      playLimit: Number(body.playLimit ?? 1),
-      allowReplay: true, // 复习局允许反复练
-      excludeIds,
-    })
-    games.push({
-      kpId,
-      kpName,
-      gameId: result.gameId,
-      shareCode: result.shareCode,
-      shareUrl: `${new URL(c.req.url).origin}/s/${result.shareCode}`,
-    })
+    try {
+      const result = await createGame(c.env, 0, t.kind === 'kp'
+        ? { kpId: t.refId, templateId, difficulty: 2, questionCount, playLimit, allowReplay: true, excludeIds }
+        : { bankIds: [t.refId], templateId, difficulty: 2, questionCount, playLimit, allowReplay: true, excludeIds })
+      games.push({
+        groupId: `${t.kind}:${t.refId}`,
+        kind: t.kind,
+        refId: t.refId,
+        kpId: t.kind === 'kp' ? t.refId : 0,
+        kpName: name,
+        gameId: result.gameId,
+        shareCode: result.shareCode,
+        shareUrl: `${origin}/s/${result.shareCode}`,
+      })
+    } catch {
+      // 单个目标生成失败（题库无题/AI 不可用）不影响其余目标
+    }
   }
-  if (!games.length) throw new AppError('VALIDATION_ERROR', '没有可复习的知识点')
+  if (!games.length) throw new AppError('VALIDATION_ERROR', '没有可复习的题目，请稍后重试')
   return ok(c, { games })
 })
