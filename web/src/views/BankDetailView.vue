@@ -7,6 +7,8 @@
             <el-button size="small" text @click="router.push('/banks')">← 返回</el-button>
             <b class="bank-name">{{ bank?.name || '…' }}</b>
             <el-tag v-if="bank" size="small">{{ subjectLabel(bank.subjectCode) }}</el-tag>
+            <el-tag v-if="bank?.parentName" size="small" type="info">子题库 · 上级：{{ bank.parentName }}</el-tag>
+            <el-tag v-if="bank?.subCount" size="small" type="info">含 {{ bank.subCount }} 个子题库</el-tag>
             <el-tag v-if="bank?.masteryThreshold" size="small" type="warning">连对 {{ bank.masteryThreshold }} 次归档</el-tag>
             <el-tag v-else size="small" type="info">不归档</el-tag>
           </div>
@@ -24,6 +26,15 @@
         <span>已归档 <b>{{ bank.archivedCount }}</b></span>
         <el-divider direction="vertical" />
         <span>未归类 <b>{{ bank.unclassifiedCount }}</b> 题</span>
+        <template v-if="bank.subBanks?.length">
+          <el-divider direction="vertical" />
+          <span class="kp-distribution">
+            子题库：
+            <el-tag v-for="s in bank.subBanks" :key="s.id" size="small" class="kp-tag" @click="router.push(`/banks/${s.id}`)">
+              {{ s.name }} {{ s.questionCount }}
+            </el-tag>
+          </span>
+        </template>
         <el-divider direction="vertical" />
         <span class="kp-distribution">
           归类分布：
@@ -301,6 +312,8 @@ type Bank = {
   id: number; name: string; subjectCode: string; description: string
   masteryThreshold: number; bankCap: number; questionCount: number; archivedCount: number
   unclassifiedCount: number; kpDistribution: KpDist[]
+  parentName?: string | null; subCount?: number
+  subBanks?: { id: number; name: string; questionCount: number; archivedCount: number }[]
 }
 type Q = {
   id: number; kpId: number | null; kpName: string | null; type: string

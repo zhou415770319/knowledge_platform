@@ -94,12 +94,13 @@ export async function createGame(env: Env, userId: number, input: CreateGameInpu
 
 /* ============================== 题库制（P5/P6） ============================== */
 
-type BankRow = { id: number; name: string; subject_code: string; grade_code: string; bank_cap: number }
+type BankRow = { id: number; name: string; subject_code: string; grade_code: string; bank_cap: number; parent_id: number | null }
 
 /**
  * 题库制生成：
- * - 候选池 = 题库内 archived=0 且未打回 且题型符合模板要求的题（按 use_count 少的优先，快照 3×题量，上限 90）
- * - 不足时 AI 补题（按题库学科生成单选/判断/填空，直接入库进题库）
+ * - 选题库（生成向导只允许主题库；错题本按题库复习可传子题库）
+ * - 候选池 = 选中题库 + 其全部 active 子题库内 archived=0 且未打回且题型符合模板要求的题（use_count 少的优先，快照 3×题量，上限 90）
+ * - 不足时 AI 补题（按题库学科生成，直接入库进选中题库）
  * - 开玩时按玩家从候选池动态抽题（P6），生成时不记 use_count
  */
 async function createBankGame(env: Env, userId: number, input: CreateGameInput): Promise<CreateGameResult> {
@@ -112,7 +113,7 @@ async function createBankGame(env: Env, userId: number, input: CreateGameInput):
   if (bankIds.length > 3) throw new AppError('VALIDATION_ERROR', '最多选择 3 个题库')
 
   const { results: bankRows } = await env.DB.prepare(
-    `SELECT id, name, subject_code, grade_code, bank_cap FROM question_banks
+    `SELECT id, name, subject_code, grade_code, bank_cap, parent_id FROM question_banks
       WHERE id IN (${bankIds.map(() => '?').join(',')}) AND status = 'active'`,
   )
     .bind(...bankIds)
@@ -121,6 +122,21 @@ async function createBankGame(env: Env, userId: number, input: CreateGameInput):
   const missing = bankIds.filter((id) => !bankMap.has(id))
   if (missing.length) throw new AppError('NOT_FOUND', `题库不存在或已删除（id: ${missing.join(', ')}）`)
   const banks = bankIds.map((id) => bankMap.get(id)!)
+
+  // 子题库并入抽题池：选中题库的 active 子库全部参与（只支持一层）
+  const { results: subRows } = await env.DB.prepare(
+    `SELECT id, name, parent_id FROM question_banks
+      WHERE parent_id IN (${bankIds.map(() => '?').join(',')}) AND status = 'active' ORDER BY id`,
+  )
+    .bind(...bankIds)
+    .all<{ id: number; name: string; parent_id: number }>()
+  const subsOf = new Map<number, { id: number; name: string }[]>()
+  for (const s of subRows ?? []) {
+    const list = subsOf.get(s.parent_id) ?? []
+    list.push({ id: s.id, name: s.name })
+    subsOf.set(s.parent_id, list)
+  }
+  const poolBankIds = [...new Set([...bankIds, ...(subRows ?? []).map((s) => s.id)])]
 
   const tpl = await env.DB.prepare(
     `SELECT id, name, code, mode, entry_path, status, manifest_json FROM templates WHERE id = ?`,
@@ -139,9 +155,9 @@ async function createBankGame(env: Env, userId: number, input: CreateGameInput):
     }
   } catch { /* ignore */ }
 
-  // ---- 候选池快照 ----
+  // ---- 候选池快照（含子题库） ----
   const poolCap = Math.min(90, Math.max(30, questionCount * 3))
-  const candidates = await queryBankPool(env, bankIds, allowedTypes, difficulty, poolCap, input.excludeIds ?? [])
+  const candidates = await queryBankPool(env, poolBankIds, allowedTypes, difficulty, poolCap, input.excludeIds ?? [])
   let aiGenerated = 0
   let supplyCapped = false
 
@@ -205,6 +221,7 @@ async function createBankGame(env: Env, userId: number, input: CreateGameInput):
   const bankSnapshot = {
     mode: 'bank',
     banks: banks.map((b) => ({ id: b.id, name: b.name, subjectCode: b.subject_code })),
+    subBanks: banks.flatMap((b) => (subsOf.get(b.id) ?? []).map((s) => ({ id: s.id, name: s.name }))),
     allowedTypes,
     fetchedAt: new Date().toISOString(),
   }
@@ -231,6 +248,8 @@ async function createBankGame(env: Env, userId: number, input: CreateGameInput):
         supplyCapped,
         bankIds,
         bankNames: banks.map((b) => b.name),
+        subBankIds: (subRows ?? []).map((s) => s.id),
+        poolBankIds,
         allowedTypes,
         poolMode: 'dynamic',
       }),
@@ -273,8 +292,9 @@ async function queryBankPool(
   excludeIds: number[],
 ): Promise<(PickedQuestion & { stemHash: string })[]> {
   const bankMarks = bankIds.map(() => '?').join(',')
-  const typeSql = allowedTypes.length ? `AND type IN (${allowedTypes.map(() => '?').join(',')})` : ''
-  const excludeSql = excludeIds.length ? `AND id NOT IN (${excludeIds.map(() => '?').join(',')})` : ''
+  // 注意前导空格：拼接点是 "...use_count < 3" / "...BETWEEN ? AND ?" 等，缺空格会拼出 "3AND" 这类非法 token
+  const typeSql = allowedTypes.length ? ` AND type IN (${allowedTypes.map(() => '?').join(',')})` : ''
+  const excludeSql = excludeIds.length ? ` AND id NOT IN (${excludeIds.map(() => '?').join(',')})` : ''
 
   const tiers = [
     `bank_id IN (${bankMarks}) AND archived = 0 AND (quality_flag IS NULL OR quality_flag = '') AND use_count < 3 AND difficulty BETWEEN ? AND ?${typeSql}${excludeSql}`,

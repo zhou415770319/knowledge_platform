@@ -40,6 +40,7 @@
               <div class="bank-desc">{{ b.description || '—' }}</div>
               <div class="bank-meta">
                 <el-tag size="small" :type="availableOf(b) > 0 ? 'primary' : 'danger'">可用 {{ availableOf(b) }} 题</el-tag>
+                <el-tag v-if="b.subCount" size="small" type="info">含 {{ b.subCount }} 个子题库</el-tag>
                 <el-tag v-if="b.archivedCount" size="small" type="info">归档 {{ b.archivedCount }}</el-tag>
               </div>
             </div>
@@ -184,6 +185,9 @@ type BankItem = {
   masteryThreshold: number
   questionCount: number
   archivedCount: number
+  subCount?: number
+  subQuestionCount?: number
+  subArchivedCount?: number
 }
 
 type TplItem = {
@@ -212,11 +216,14 @@ const defaultTitle = computed(() =>
     : '',
 )
 
+/** 可用题量 = 自身 + 子题库（未归档） */
 function availableOf(b: BankItem): number {
-  return Math.max(0, b.questionCount - (b.archivedCount || 0))
+  const total = b.questionCount + (b.subQuestionCount || 0)
+  const archived = b.archivedCount + (b.subArchivedCount || 0)
+  return Math.max(0, total - archived)
 }
 
-/** 切换学科：清空已选，重新拉题库 */
+/** 切换学科：清空已选，重新拉题库（只列主题库/独立题库，子题库的题并入主库抽题池） */
 watch(subject, async (s) => {
   selectedBanks.value = []
   tpl.value = null
@@ -224,7 +231,7 @@ watch(subject, async (s) => {
   if (!s) return
   loadingBanks.value = true
   try {
-    const r = await api.get<{ items: BankItem[] }>(`/api/banks?subject=${encodeURIComponent(s)}`)
+    const r = await api.get<{ items: BankItem[] }>(`/api/banks?subject=${encodeURIComponent(s)}&mainOnly=1`)
     banks.value = r.items
   } finally {
     loadingBanks.value = false

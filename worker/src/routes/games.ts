@@ -41,6 +41,23 @@ gamesRoute.post('/create', async (c) => {
   if (!body || (!hasBank && !hasKp) || !Number.isFinite(Number(body.templateId))) {
     throw new AppError('VALIDATION_ERROR', '缺少题库或知识点')
   }
+
+  // 生成游戏只能选主题库/独立题库（子题库的题会自动并入所属主题库的抽题池）
+  if (hasBank) {
+    const ids = [...new Set(body.bankIds!.map(Number).filter((n) => Number.isInteger(n) && n > 0))]
+    const { results: subs } = await c.env.DB.prepare(
+      `SELECT b.id, b.name, p.name AS parent_name
+         FROM question_banks b JOIN question_banks p ON p.id = b.parent_id
+        WHERE b.id IN (${ids.map(() => '?').join(',')}) AND b.parent_id IS NOT NULL AND b.status = 'active'`,
+    )
+      .bind(...ids)
+      .all<{ id: number; name: string; parent_name: string }>()
+    if (subs?.length) {
+      const hit = subs[0]
+      throw new AppError('VALIDATION_ERROR', `「${hit.name}」是子题库，请选择其主题库「${hit.parent_name}」`)
+    }
+  }
+
   const user = c.get('user') as { id: number }
   const result = await createGame(c.env, user.id, {
     ...(hasBank
