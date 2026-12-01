@@ -13,6 +13,7 @@
             <el-tag v-else size="small" type="info">不归档</el-tag>
           </div>
           <div class="filters">
+            <el-button size="small" @click="openExport">导出试卷</el-button>
             <el-button size="small" @click="openGenDlg">从知识点生成</el-button>
             <el-button size="small" @click="uploadDlg = true">拍照/PDF 导入</el-button>
             <el-button size="small" type="primary" @click="openAdd">手动加题</el-button>
@@ -295,6 +296,49 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <!-- 导出试卷 -->
+    <el-dialog v-model="exportDlg" title="导出试卷" width="560px">
+      <el-alert v-if="!auth.isMember" type="info" :closable="false" class="mb" show-icon
+        title="普通用户每次可导出 10 / 20 题；开通会员后可导出 50 / 100 题" />
+      <el-form label-width="88px">
+        <el-form-item label="试卷标题">
+          <el-input v-model="exportForm.title" maxlength="60" placeholder="留空则用「题库名 · 练习卷」" />
+        </el-form-item>
+        <el-form-item label="题目范围">
+          <el-radio-group v-model="exportForm.count">
+            <el-radio-button v-for="n in countOptions" :key="n" :value="n">{{ n }} 题</el-radio-button>
+          </el-radio-group>
+          <div v-if="!auth.isMember" class="form-tip">
+            <el-tag size="small" type="warning">会员可解锁 50 / 100 题</el-tag>
+            <el-button size="small" text type="primary" @click="router.push('/subscribe')">了解会员</el-button>
+          </div>
+        </el-form-item>
+        <el-form-item v-if="bank?.subCount" label="含子题库">
+          <el-switch v-model="exportForm.includeSubs" />
+          <span class="form-tip inline">从本库及其 {{ bank.subCount }} 个子题库抽题</span>
+        </el-form-item>
+        <el-form-item label="难度">
+          <el-radio-group v-model="exportForm.difficulty" size="small">
+            <el-radio-button :value="0">不限</el-radio-button>
+            <el-radio-button :value="1">易</el-radio-button>
+            <el-radio-button :value="2">中</el-radio-button>
+            <el-radio-button :value="3">难</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="导出格式">
+          <el-radio-group v-model="exportForm.format">
+            <el-radio-button value="docx">Word 文档</el-radio-button>
+            <el-radio-button value="print">PDF（打印另存）</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+      </el-form>
+      <div class="form-tip">试卷含题目卷与答案卷两部分（分页分隔）；题目随机抽取，答案不会出现在题目卷中。</div>
+      <template #footer>
+        <el-button @click="exportDlg = false">取消</el-button>
+        <el-button type="primary" :loading="exporting" @click="doExport">导出</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -305,6 +349,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { UploadFilled, QuestionFilled } from '@element-plus/icons-vue'
 import { api, ApiError } from '../lib/api'
 import { useDictStore } from '../stores/dict'
+import { useAuthStore } from '../stores/auth'
 import KnowledgeTree from '../components/KnowledgeTree.vue'
 
 type KpDist = { kpId: number; kpName: string; count: number }
@@ -326,6 +371,7 @@ type KpOption = { id: number; name: string }
 const route = useRoute()
 const router = useRouter()
 const dict = useDictStore()
+const auth = useAuthStore()
 
 const bankId = computed(() => Number(route.params.id))
 const bank = ref<Bank | null>(null)
@@ -354,6 +400,69 @@ const draftSource = ref<'ai' | 'ocr'>('ai')
 const pages = ref<string[]>([])
 const maxPages = 10
 const ocrRunning = ref(false)
+
+// 导出试卷
+const exportDlg = ref(false)
+const exporting = ref(false)
+const countOptions = computed(() => (auth.isMember ? [10, 20, 50, 100] : [10, 20]))
+const exportForm = reactive({ count: 10, format: 'docx' as 'docx' | 'print', includeSubs: true, difficulty: 0, title: '' })
+
+function openExport() {
+  exportForm.count = countOptions.value[0]
+  exportDlg.value = true
+}
+
+async function doExport() {
+  exporting.value = true
+  try {
+    const payload = {
+      bankId: bankId.value,
+      count: exportForm.count,
+      format: exportForm.format,
+      includeSubs: exportForm.includeSubs,
+      difficulty: exportForm.difficulty,
+      title: exportForm.title,
+    }
+    if (exportForm.format === 'print') {
+      const r = await api.post<{ html: string; fileName: string; count: number }>('/api/export/paper', payload)
+      const win = window.open('', '_blank')
+      if (!win) { ElMessage.warning('请允许弹出窗口以打开打印页'); return }
+      win.document.write(r.html)
+      win.document.close()
+      ElMessage.success(`已生成 ${r.count} 题，在打印窗口选「另存为 PDF」`)
+    } else {
+      // 二进制下载：走原生 fetch，解析 docx
+      const res = await fetch('/api/export/paper', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      if (!res.ok) {
+        const j = await res.json().catch(() => null)
+        throw new ApiError(String(j?.code ?? 'INTERNAL'), j?.message ?? '导出失败', res.status)
+      }
+      const blob = await res.blob()
+      const dispo = res.headers.get('content-disposition') ?? ''
+      const m = dispo.match(/filename\*=UTF-8''([^;]+)/)
+      const fileName = m ? decodeURIComponent(m[1]) : `${bank.value?.name ?? '试卷'}.docx`
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = fileName
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      ElMessage.success(`已导出 ${res.headers.get('x-paper-count') ?? exportForm.count} 题`)
+    }
+    exportDlg.value = false
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '导出失败')
+  } finally {
+    exporting.value = false
+  }
+}
 
 type DraftItem = {
   include: boolean

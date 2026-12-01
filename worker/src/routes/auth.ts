@@ -5,6 +5,7 @@ import { ok } from '../lib/response'
 import { AppError } from '../lib/errors'
 import { hashPassword, verifyPassword } from '../lib/password'
 import { signSession, verifySession, SESSION_COOKIE, SESSION_TTL } from '../lib/jwt'
+import { isMember as calcMember } from '../lib/membership'
 
 export const authRoute = new Hono<AppEnv>()
 
@@ -40,17 +41,23 @@ authRoute.post('/login', async (c) => {
   if (!body?.username || !body.password) throw new AppError('VALIDATION_ERROR', '需要 username 与 password')
 
   const row = await c.env.DB.prepare(
-    'SELECT id, username, password_hash, display_name, role, status FROM users WHERE username = ?1',
+    'SELECT id, username, password_hash, display_name, role, status, member_level, member_until FROM users WHERE username = ?1',
   )
     .bind(body.username)
-    .first<{ id: number; username: string; password_hash: string; display_name: string; role: string; status: string }>()
+    .first<{ id: number; username: string; password_hash: string; display_name: string; role: string; status: string; member_level: string | null; member_until: string | null }>()
   if (!row || !(await verifyPassword(body.password, row.password_hash))) {
     throw new AppError('VALIDATION_ERROR', '用户名或密码错误')
   }
   if (row.status === 'pending') throw new AppError('FORBIDDEN', '账号待管理员启用')
   if (row.status !== 'active') throw new AppError('FORBIDDEN', '账号已停用')
 
-  const user = { id: row.id, username: row.username, role: row.role as 'admin' | 'creator', displayName: row.display_name }
+  const user = {
+    id: row.id,
+    username: row.username,
+    role: row.role as 'admin' | 'creator',
+    displayName: row.display_name,
+    isMember: calcMember(row),
+  }
   const token = await signSession(user, c.env.JWT_SECRET || c.env.APP_SECRET)
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
@@ -71,7 +78,11 @@ authRoute.get('/me', async (c) => {
   const token = getCookie(c, SESSION_COOKIE)
   const user = token ? await verifySession(token, c.env.JWT_SECRET || c.env.APP_SECRET) : null
   if (!user) throw new AppError('AUTH_REQUIRED')
-  return ok(c, user)
+  // 会员状态实时查库：管理员切换后立即生效，不受 7 天 token 快照影响
+  const row = await c.env.DB.prepare('SELECT role, member_level, member_until FROM users WHERE id = ?1')
+    .bind(user.id)
+    .first<{ role: string; member_level: string | null; member_until: string | null }>()
+  return ok(c, { ...user, isMember: calcMember(row) })
 })
 
 /** 自助注册：创建待启用创作者 */

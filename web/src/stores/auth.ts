@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { api } from '../lib/api'
 
-export type SessionUser = { id: number; username: string; role: 'admin' | 'creator'; displayName: string }
+export type SessionUser = { id: number; username: string; role: 'admin' | 'creator'; displayName: string; isMember?: boolean }
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -11,6 +11,8 @@ export const useAuthStore = defineStore('auth', {
   getters: {
     isLoggedIn: (s) => !!s.user,
     isAdmin: (s) => s.user?.role === 'admin',
+    /** 会员：管理员恒为会员；导出试卷 50/100 题权限 */
+    isMember: (s) => s.user?.role === 'admin' || s.user?.isMember === true,
   },
   actions: {
     async fetchMe(force = false) {

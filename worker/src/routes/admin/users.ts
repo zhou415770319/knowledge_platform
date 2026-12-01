@@ -3,6 +3,7 @@
  * GET  /api/admin/users              账号列表（status=all|pending|active|disabled，keyword 搜索）
  * POST /api/admin/users/:id/status   启用 / 停用（注册审核）
  * POST /api/admin/users/:id/role     调整角色（admin / creator）
+ * POST /api/admin/users/:id/member   切换会员（导出试卷 50/100 题权限）
  * POST /api/admin/users/:id/password 重置密码
  * 保护：不能改自己的状态与角色；不能停用/降级最后一个可用管理员。
  */
@@ -13,6 +14,7 @@ import { requireAuth, requireRole } from '../../middleware/auth'
 import { ok } from '../../lib/response'
 import { AppError } from '../../lib/errors'
 import { hashPassword } from '../../lib/password'
+import { isMember as calcMember } from '../../lib/membership'
 
 export const adminUsersRoute = new Hono<AppEnv>()
 
@@ -44,7 +46,7 @@ adminUsersRoute.get('/', async (c) => {
   const keyword = (c.req.query('keyword') || '').trim()
 
   const { results } = await c.env.DB.prepare(
-    `SELECT id, username, display_name, role, status, created_at
+    `SELECT id, username, display_name, role, status, member_level, member_until, created_at
        FROM users
       WHERE (?1 = 'all' OR status = ?1)
         AND (?2 = '' OR username LIKE '%' || ?2 || '%' OR display_name LIKE '%' || ?2 || '%')
@@ -61,8 +63,16 @@ adminUsersRoute.get('/', async (c) => {
      FROM users`,
   ).first<{ pending: number; active: number; disabled: number }>()
 
+  const items = (results ?? []).map((r) => {
+    const row = r as Record<string, unknown>
+    return {
+      ...row,
+      isMember: calcMember({ role: String(row.role), member_level: row.member_level as string | null, member_until: row.member_until as string | null }),
+    }
+  })
+
   return ok(c, {
-    items: results ?? [],
+    items,
     counts: {
       pending: counts?.pending ?? 0,
       active: counts?.active ?? 0,
@@ -103,6 +113,19 @@ adminUsersRoute.post('/:id/role', async (c) => {
 
   await c.env.DB.prepare(`UPDATE users SET role = ? WHERE id = ?`).bind(role, id).run()
   return ok(c, { id, role })
+})
+
+adminUsersRoute.post('/:id/member', async (c) => {
+  const id = Number(c.req.param('id'))
+  const body = (await c.req.json().catch(() => null)) as null | { member?: boolean }
+  if (typeof body?.member !== 'boolean') throw new AppError('VALIDATION_ERROR', 'member 必须为布尔值')
+
+  const t = await loadTarget(c, id)
+  const level = body.member ? 'member' : 'free'
+  await c.env.DB.prepare(`UPDATE users SET member_level = ?, member_until = NULL WHERE id = ?`)
+    .bind(level, t.id)
+    .run()
+  return ok(c, { id: t.id, member: body.member })
 })
 
 adminUsersRoute.post('/:id/password', async (c) => {

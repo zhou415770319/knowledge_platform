@@ -42,6 +42,13 @@
             </el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="会员" width="90" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.isMember ? 'warning' : 'info'" effect="light">
+              {{ row.isMember ? '会员' : '普通' }}
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="状态" width="100" align="center">
           <template #default="{ row }">
             <el-tag
@@ -55,7 +62,7 @@
         <el-table-column prop="created_at" label="注册时间" width="160">
           <template #default="{ row }">{{ fmt(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="270" fixed="right">
+        <el-table-column label="操作" width="360" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="row.status !== 'active'"
@@ -75,6 +82,13 @@
             <el-button size="small" @click="toggleRole(row)" :disabled="row.id === auth.user?.id">
               {{ row.role === 'admin' ? '设为创作者' : '设为管理员' }}
             </el-button>
+            <el-button
+              v-if="row.role !== 'admin'"
+              size="small"
+              :type="row.isMember ? 'info' : 'warning'"
+              plain
+              @click="toggleMember(row)"
+            >{{ row.isMember ? '取消会员' : '设为会员' }}</el-button>
             <el-button size="small" text type="primary" @click="resetPassword(row)">重置密码</el-button>
           </template>
         </el-table-column>
@@ -96,6 +110,7 @@ type Row = {
   display_name: string
   role: string
   status: string
+  isMember?: boolean
   created_at: string
 }
 
@@ -161,6 +176,17 @@ async function toggleRole(row: Row) {
   try {
     await api.post(`/api/admin/users/${row.id}/role`, { role: next })
     ElMessage.success('角色已更新')
+    load()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '操作失败')
+  }
+}
+
+async function toggleMember(row: Row) {
+  const next = !row.isMember
+  try {
+    await api.post(`/api/admin/users/${row.id}/member`, { member: next })
+    ElMessage.success(next ? `「${row.username}」已开通会员，可导出 50/100 题` : `「${row.username}」已取消会员`)
     load()
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '操作失败')

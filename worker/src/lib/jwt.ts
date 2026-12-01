@@ -8,7 +8,7 @@ function key(secret: string): Uint8Array {
 }
 
 export async function signSession(user: SessionUser, secret: string): Promise<string> {
-  return new SignJWT({ username: user.username, role: user.role, displayName: user.displayName })
+  return new SignJWT({ username: user.username, role: user.role, displayName: user.displayName, isMember: user.isMember === true })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(String(user.id))
     .setIssuedAt()
@@ -25,6 +25,7 @@ export async function verifySession(token: string, secret: string): Promise<Sess
       username: String(payload.username ?? ''),
       role: payload.role === 'admin' ? 'admin' : 'creator',
       displayName: String(payload.displayName ?? ''),
+      isMember: payload.isMember === true || payload.role === 'admin',
     }
   } catch {
     return null

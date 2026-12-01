@@ -16,6 +16,8 @@ export type SessionUser = {
   username: string
   role: 'admin' | 'creator'
   displayName: string
+  /** 会员标识：管理员恒为 true；导出试卷题量档位按此判断 */
+  isMember?: boolean
 }
 
 export type AppEnv = {
