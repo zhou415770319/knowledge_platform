@@ -1,3 +1,4 @@
+import { ADMIN_PASSWORD } from '../scripts/lib/admin-auth.mjs'
 /**
  * 题库制游戏「我的游戏」不可见 —— 回归验证
  * 覆盖：列表 / 详情 / 首页最近游戏 / 首页学科分布 / 排行榜 / 游玩历史
@@ -25,7 +26,7 @@ async function api(path, opt = {}) {
 const login = await fetch(BASE + '/api/auth/login', {
   method: 'POST',
   headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ username: 'admin', password: 'admin12345' }),
+  body: JSON.stringify({ username: 'admin', password: ADMIN_PASSWORD }),
 })
 cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
 check(login.status === 200, '管理员登录', { status: login.status })

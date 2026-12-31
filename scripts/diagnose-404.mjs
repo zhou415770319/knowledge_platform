@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /**
  * 404 诊断：逐页打开，抓
  *  - 是否渲染了 NotFound 页（"页面不存在"）
@@ -121,7 +122,7 @@ async function main() {
     await sleep(1500)
     const loginRes = await evalJs(`
       fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' },
-        credentials: 'include', body: JSON.stringify({ username: 'admin', password: 'admin12345' }) })
+        credentials: 'include', body: JSON.stringify({ username: 'admin', password: ${JSON.stringify(ADMIN_PASSWORD)} }) })
         .then(r => r.text())
     `)
     console.log('[login]', String(loginRes).slice(0, 100))

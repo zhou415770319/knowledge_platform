@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /** 游玩页落地截图：node scripts/shot-play.mjs <code> [anon|auth] [dark|light]
  *  输出 .workbuddy/shots/play-{mode}-{theme}.png */
 import { spawn } from 'node:child_process'
@@ -72,7 +73,7 @@ async function main() {
     await evalJs(`localStorage.setItem('kp-theme', JSON.stringify({ mode: '${THEME}', accent: 'violet' })); 'ok'`)
 
     if (MODE === 'auth') {
-      await evalJs(`fetch('/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},credentials:'include',body:JSON.stringify({username:'admin',password:'admin12345'})}).then(r=>r.json())`)
+      await evalJs(`fetch('/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},credentials:'include',body:JSON.stringify({username:'admin',password: ${JSON.stringify(ADMIN_PASSWORD)}})}).then(r=>r.json())`)
     }
     await cdp.send('Page.navigate', { url: `${BASE}/s/${CODE}` }, sessionId)
     await sleep(2600)

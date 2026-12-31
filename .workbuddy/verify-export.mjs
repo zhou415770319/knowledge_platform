@@ -1,3 +1,4 @@
+import { ADMIN_PASSWORD } from '../scripts/lib/admin-auth.mjs'
 /**
  * 试卷导出端到端验证：
  * 1. 普通用户（creator）10/20 可导，50/100 被 403 拦截
@@ -52,7 +53,7 @@ async function exportRaw(cookie, payload) {
 }
 
 console.log('=== 试卷导出验证 ===', B)
-const admin = await loginRaw('admin', 'admin12345')
+const admin = await loginRaw('admin', ADMIN_PASSWORD)
 t('管理员登录', admin.status === 200, admin.j?.code)
 const ac = admin.cookie
 

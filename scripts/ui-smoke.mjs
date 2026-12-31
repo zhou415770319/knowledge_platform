@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /**
  * UI 冒烟（CDP 直连 Chrome，无额外依赖）：
  * 渲染 /admin/ai、/admin/config、/admin/knowledge 三个页面，抓控制台错误与页面文本。
@@ -108,7 +109,7 @@ async function main() {
     // 2) 登录（页面内 fetch，自动带上 cookie）
     const loginRes = await evalJs(`
       fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' },
-        credentials: 'include', body: JSON.stringify({ username: 'admin', password: 'admin12345' }) })
+        credentials: 'include', body: JSON.stringify({ username: 'admin', password: ${JSON.stringify(ADMIN_PASSWORD)} }) })
         .then(r => r.text())
     `)
     console.log('[login api]', String(loginRes).slice(0, 120))

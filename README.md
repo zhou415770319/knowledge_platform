@@ -39,6 +39,8 @@ pnpm dev:web        # http://127.0.0.1:5173（HMR，/api 与 /t 已 proxy 到 87
 
 冒烟脚本（需先启动 dev worker 并完成数据导入）：
 
+脚本登录使用环境变量 `ADMIN_PASSWORD`（用户名默认 `admin`，可用 `ADMIN_USER` 覆盖）。把密码写入 `.dev.vars`（已被 `.gitignore` 忽略）即可免每次输入，或临时注入：`ADMIN_PASSWORD=你的密码 node scripts/smoke-us1.mjs`。格式见 `.env.example`。
+
 ```bash
 node scripts/smoke-us5.mjs   # 游玩闭环（判分/去重/配额）
 node scripts/smoke-us6.mjs   # 历史/错题/复习生成

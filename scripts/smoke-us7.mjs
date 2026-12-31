@@ -1,3 +1,4 @@
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /**
  * US7 冒烟（模板市场 · GitHub 制）
  *
@@ -48,7 +49,7 @@ async function upload(zipBytes) {
 const makeZip = (files) => zipSync(files)
 
 async function main() {
-  await req('POST', '/api/auth/login', { username: 'admin', password: 'admin12345' })
+  await req('POST', '/api/auth/login', { username: 'admin', password: ADMIN_PASSWORD })
 
   console.log('== zip 结构与安全校验 ==')
   const okZip = makeZip({

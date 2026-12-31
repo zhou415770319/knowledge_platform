@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /**
  * 冒烟：多知识点生成游戏
  * 1. 从本地 D1 取同学科两个有题的叶子知识点 + 一个已上架模板
@@ -45,7 +46,7 @@ async function req(method, path, body) {
 }
 
 async function main() {
-  const login = await req('POST', '/api/auth/login', { username: 'admin', password: 'admin12345' })
+  const login = await req('POST', '/api/auth/login', { username: 'admin', password: ADMIN_PASSWORD })
   check('管理员登录', login.json?.code === 0)
 
   // 两个有题的叶子知识点（同一次导入数学）

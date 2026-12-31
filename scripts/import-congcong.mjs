@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /**
  * 批量导入本地 congcong-school 数据（模拟导入页的完整流程）
  *
@@ -50,7 +51,7 @@ const ALL = args.includes('--all')
 const BOOKS = new Set((argOf('books', '') || '').split(',').filter(Boolean))
 
 async function main() {
-  const login = await call('POST', '/api/auth/login', { username: 'admin', password: 'admin12345' })
+  const login = await call('POST', '/api/auth/login', { username: 'admin', password: ADMIN_PASSWORD })
   if (login.code !== 0) throw new Error('登录失败：' + login.message)
 
   const all = await walk(DIR)

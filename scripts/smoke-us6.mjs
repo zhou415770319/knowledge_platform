@@ -1,3 +1,4 @@
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /**
  * US6 冒烟（T070–T073）：历史、错题集、按知识点复习生成（排除原错题）
  */
@@ -28,7 +29,7 @@ async function req(method, path, body, useCookie = true) {
 const DEVICE = `us6-${Date.now()}`
 
 async function main() {
-  await req('POST', '/api/auth/login', { username: 'admin', password: 'admin12345' })
+  await req('POST', '/api/auth/login', { username: 'admin', password: ADMIN_PASSWORD })
 
   /* ---------- 准备：建游戏，玩两局（一局全错 → 进错题本） ---------- */
   const list = await req('GET', '/api/knowledge/list?subject=math&grade=g1&page=1&pageSize=100')

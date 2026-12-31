@@ -1,3 +1,4 @@
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /**
  * US5 冒烟（T052–T064）：游玩闭环 —— 数据下发无答案、服务端判分、去重扣次、allow_replay、异常时长、错题本、pair 元素
  */
@@ -26,7 +27,7 @@ async function req(method, path, body, useCookie = true) {
 }
 
 async function main() {
-  await req('POST', '/api/auth/login', { username: 'admin', password: 'admin12345' })
+  await req('POST', '/api/auth/login', { username: 'admin', password: ADMIN_PASSWORD })
 
   /* ---------- 准备：建两个游戏（quiz-rush + memory-pairs） ---------- */
   const list = await req('GET', '/api/knowledge/list?subject=math&grade=g1&page=1&pageSize=100')

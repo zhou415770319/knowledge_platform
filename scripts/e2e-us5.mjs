@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /**
  * US5 全链路浏览器冒烟（CDP 直连 Chrome）：
  * 生成游戏 → 打开 /s/:code → 开始游戏 → 等 iframe 握手 GAME_READY → 自动答题到结算 → 校验成绩落库。
@@ -51,7 +52,7 @@ async function main() {
   // ---- API 准备：登录 + 建游戏 ----
   const login = await fetch(BASE + '/api/auth/login', {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username: 'admin', password: 'admin12345' }),
+    body: JSON.stringify({ username: 'admin', password: ADMIN_PASSWORD }),
   })
   const cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
   const H = { 'content-type': 'application/json', cookie }

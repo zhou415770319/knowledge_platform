@@ -1,3 +1,4 @@
+import { ADMIN_PASSWORD } from '../scripts/lib/admin-auth.mjs'
 /**
  * 子题库功能端到端验证（0007）
  * 覆盖：新建主库+子库 → 挂为子题库 → 生成游戏拒绝子库 → 主库生成时抽题池并入子库题
@@ -29,7 +30,7 @@ const created = { main: 0, sub1: 0, sub2: 0, game: 0 }
 async function main() {
   console.log('子题库端到端验证')
   // 登录
-  const login = await api('POST', '/api/auth/login', { username: 'admin', password: 'admin12345' })
+  const login = await api('POST', '/api/auth/login', { username: 'admin', password: ADMIN_PASSWORD })
   t('管理员登录', login.status === 200)
   const me = await api('GET', '/api/auth/me')
   t('会话有效', me.status === 200)

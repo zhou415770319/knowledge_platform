@@ -1,3 +1,4 @@
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /**
  * US8 冒烟（T065–T066）：首页看板 —— 三接口按角色 scope、未登录拦截、数据完整性
  */
@@ -31,7 +32,7 @@ async function main() {
   check('stats 未登录返回 AUTH_REQUIRED', anon.json?.code === 'AUTH_REQUIRED', JSON.stringify(anon.json))
 
   console.log('== 管理员登录 ==')
-  const login = await req('POST', '/api/auth/login', { username: 'admin', password: 'admin12345' })
+  const login = await req('POST', '/api/auth/login', { username: 'admin', password: ADMIN_PASSWORD })
   check('登录成功', login.json?.code === 0)
 
   console.log('== stats ==')

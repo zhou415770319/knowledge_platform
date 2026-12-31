@@ -1,7 +1,8 @@
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /**
  * US3 接口冒烟（Phase 5）
  * 端到端：mock OpenAI 服务（8788）→ AI 出题沉淀/查重/低置信打标/抽检/CRUD/筛选/50 题上限
- * 前置：wrangler dev @8787，已 bootstrap admin/admin12345
+ * 前置：wrangler dev @8787，已 bootstrap admin/$ADMIN_PASSWORD
  */
 import http from 'node:http'
 
@@ -114,7 +115,7 @@ async function main() {
   const login = await fetch(BASE + '/api/auth/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username: 'admin', password: 'admin12345' }),
+    body: JSON.stringify({ username: 'admin', password: ADMIN_PASSWORD }),
   })
   cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
   check('管理员登录', login.status === 200)

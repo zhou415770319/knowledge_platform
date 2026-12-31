@@ -1,3 +1,4 @@
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /**
  * US9 冒烟（T067–T069）：IP 限流 429、排行榜排序/异常排除/我的名次
  * 顺序：先排行榜流程（<60 请求），最后打满限流桶。
@@ -27,7 +28,7 @@ async function req(method, path, body, useCookie = true) {
 }
 
 async function main() {
-  await req('POST', '/api/auth/login', { username: 'admin', password: 'admin12345' })
+  await req('POST', '/api/auth/login', { username: 'admin', password: ADMIN_PASSWORD })
 
   /* ---------- 准备：建一个游戏 ---------- */
   const list = await req('GET', '/api/knowledge/list?subject=math&grade=g1&page=1&pageSize=100')

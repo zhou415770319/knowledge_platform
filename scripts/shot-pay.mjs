@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /** 订阅页支付弹窗截图：node scripts/shot-pay.mjs [dark|light]
  *  输出 .workbuddy/shots/pay-{theme}-page.png / pay-{theme}-wechat.png / pay-{theme}-alipay.png */
 import { spawn } from 'node:child_process'
@@ -73,7 +74,7 @@ async function main() {
     await cdp.send('Page.navigate', { url: `${BASE}/subscribe` }, sessionId)
     await sleep(1200)
     await evalJs(`localStorage.setItem('kp-theme', JSON.stringify({ mode: '${THEME}', accent: 'violet' })); 'ok'`)
-    await evalJs(`fetch('/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},credentials:'include',body:JSON.stringify({username:'admin',password:'admin12345'})}).then(r=>r.json())`)
+    await evalJs(`fetch('/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},credentials:'include',body:JSON.stringify({username:'admin',password: ${JSON.stringify(ADMIN_PASSWORD)}})}).then(r=>r.json())`)
 
     await cdp.send('Page.navigate', { url: `${BASE}/subscribe` }, sessionId)
     await sleep(2600)

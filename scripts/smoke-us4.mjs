@@ -1,3 +1,4 @@
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /**
  * US4 冒烟（T045–T051）：抽题 / 建游戏 / 快照 / 列表详情删除 / 模板范围
  * 前置：本地 D1 已有 congcong 真实数据（486 kp / 4398 q）+ 0002 模板种子；无需 AI 配置（不足走旧题兜底）
@@ -34,7 +35,7 @@ async function req(method, path, body) {
 
 async function main() {
   /* ---------- 登录 ---------- */
-  const login = await req('POST', '/api/auth/login', { username: 'admin', password: 'admin12345' })
+  const login = await req('POST', '/api/auth/login', { username: 'admin', password: ADMIN_PASSWORD })
   check('管理员登录', login.json?.code === 0 || login.json?.data?.user)
 
   /* ---------- 找一个有题目的第 5 层知识点 ---------- */

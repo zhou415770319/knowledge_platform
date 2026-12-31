@@ -1,7 +1,8 @@
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /**
  * US2 接口冒烟（Phase 4）
  * 覆盖：树懒加载 / 搜索 / 列表 / CRUD / 树校验 / 批量删除级联 / 批量导入 / 投稿审核闭环 / 版本递增
- * 用法：node scripts/smoke-us2.mjs（需 wrangler dev 已在 8787 启动，且已 bootstrap admin/admin12345）
+ * 用法：node scripts/smoke-us2.mjs（需 wrangler dev 已在 8787 启动，且已 bootstrap admin/$ADMIN_PASSWORD）
  */
 const BASE = 'http://127.0.0.1:8787'
 let cookie = ''
@@ -33,7 +34,7 @@ async function main() {
   const login = await fetch(BASE + '/api/auth/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username: 'admin', password: 'admin12345' }),
+    body: JSON.stringify({ username: 'admin', password: ADMIN_PASSWORD }),
   })
   cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
   check('管理员登录', login.status === 200)

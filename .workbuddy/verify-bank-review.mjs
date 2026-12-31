@@ -1,3 +1,4 @@
+import { ADMIN_PASSWORD } from '../scripts/lib/admin-auth.mjs'
 /**
  * 题库制错题「按题库复习」端到端验证
  * 生成题库制游戏 → 故意答错 → 错题本按题库分组 → 复习接口生成新局
@@ -26,7 +27,7 @@ const deviceId = 'rv-bank-' + Date.now()
 const login = await fetch(BASE + '/api/auth/login', {
   method: 'POST',
   headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ username: 'admin', password: 'admin12345' }),
+  body: JSON.stringify({ username: 'admin', password: ADMIN_PASSWORD }),
 })
 cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
 check(login.status === 200, '登录')

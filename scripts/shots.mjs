@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /**
  * 页面截图（CDP）：登录后逐页截图，用于改版前后对比
  * 用法：node scripts/shots.mjs [前缀]
@@ -105,7 +106,7 @@ async function main() {
     await writeFile(path.join(OUT, `${PREFIX}login.png`), Buffer.from(shot.data, 'base64'))
     console.log('✓ login')
 
-    await evalJs(`fetch('/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},credentials:'include',body:JSON.stringify({username:'admin',password:'admin12345'})}).then(r=>r.text())`)
+    await evalJs(`fetch('/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},credentials:'include',body:JSON.stringify({username:'admin',password: ${JSON.stringify(ADMIN_PASSWORD)}})}).then(r=>r.text())`)
 
     for (const [name, p] of PAGES.slice(1)) {
       await cdp.send('Page.navigate', { url: BASE + p }, sessionId)

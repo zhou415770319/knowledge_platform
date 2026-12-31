@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ADMIN_PASSWORD } from './lib/admin-auth.mjs'
 /** Phase 3（US1）接口冒烟：AI 配置 → 字典 → 导入预检/执行 */
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -32,9 +33,9 @@ const log = (label, data) => console.log(`\n[${label}]\n${typeof data === 'strin
 
 async function main() {
   // 1) 登录（首次自动初始化管理员）
-  let r = await call('POST', '/api/auth/bootstrap', { username: 'admin', password: 'admin12345', displayName: '管理员' })
+  let r = await call('POST', '/api/auth/bootstrap', { username: 'admin', password: ADMIN_PASSWORD, displayName: '管理员' })
   console.log('bootstrap:', r.code === 0 ? 'created' : r.message)
-  r = await call('POST', '/api/auth/login', { username: 'admin', password: 'admin12345' })
+  r = await call('POST', '/api/auth/login', { username: 'admin', password: ADMIN_PASSWORD })
   if (r.code !== 0) throw new Error('登录失败：' + r.message)
   log('login', { user: r.data.user })
 
